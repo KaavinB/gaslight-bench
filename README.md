@@ -12,7 +12,7 @@ Test whether AI models stick to the truth when you argue with them, or fold the 
 
 **[Try the live demo](https://kaavinb.github.io/gaslight-bench/)**
 
-<sub>The backend runs on Render's free tier, so the first visit can take 20 to 30 seconds to wake up.</sub>
+<sub>Charts and all 144 transcripts load instantly from a static snapshot; running new live benchmarks or Play mode wakes up the Render free-tier backend (20 to 30 seconds on cold start).</sub>
 
 <br />
 

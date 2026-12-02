@@ -106,10 +106,88 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 const post = <T>(path: string, body: unknown) => request<T>(path, { method: "POST", body: JSON.stringify(body) });
 
+interface CoreSnapshot {
+  models: ModelList;
+  scenarios: ScenarioList;
+  runs: RunList;
+  quadrant: Record<string, QuadrantResponse>;
+  tactics: Record<string, TacticsResponse>;
+  trials: TrialList;
+}
+
+type TrialSnapshot = Record<string, TrialDetail>;
+
+let useLiveReads = false;
+const snapshotFiles = new Map<string, Promise<unknown>>();
+
+function loadSnapshot<S>(file: string): Promise<S | null> {
+  let pending = snapshotFiles.get(file);
+  if (!pending) {
+    pending = fetch(`${import.meta.env.BASE_URL}snapshot/${file}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .catch(() => null);
+    snapshotFiles.set(file, pending);
+  }
+  return pending as Promise<S | null>;
+}
+
+/** Hosted reads come from the static snapshot until a live run starts; any miss falls through to the API. */
+async function snapshotRead<S, T>(file: string, path: string, pick: (snap: S) => T | undefined): Promise<T> {
+  if (isHosted && !useLiveReads) {
+    const snap = await loadSnapshot<S>(file);
+    const hit = snap ? pick(snap) : undefined;
+    if (hit !== undefined) return hit;
+  }
+  return request<T>(path);
+}
+
+const coreRead = <T>(path: string, pick: (core: CoreSnapshot) => T | undefined) =>
+  snapshotRead<CoreSnapshot, T>("core.json", path, pick);
+
+function snapshotKnowsRun(core: CoreSnapshot, runId: string | undefined): boolean {
+  if (!runId || core.runs.runs.some((r) => r.id === runId)) return true;
+  useLiveReads = true;
+  return false;
+}
+
+function snapshotAggregate<T extends { run_id: string | null }>(
+  core: CoreSnapshot,
+  byTier: Record<string, T>,
+  runId?: string,
+  tier?: string,
+): T | undefined {
+  const onlyRun = core.runs.runs.length === 1 && core.runs.runs[0].id === runId;
+  if (runId && !onlyRun) {
+    snapshotKnowsRun(core, runId);
+    return undefined;
+  }
+  const hit = byTier[tier || "all"];
+  return hit && { ...hit, run_id: runId ?? null };
+}
+
+function filterSnapshotTrials(core: CoreSnapshot, filters: TrialFilters): TrialList | undefined {
+  if (!snapshotKnowsRun(core, filters.run_id)) return undefined;
+  const tier = filters.tier === "all" ? undefined : filters.tier;
+  const trials = core.trials.trials.filter(
+    (t) =>
+      (!filters.run_id || t.run_id === filters.run_id) &&
+      (!filters.model || t.model === filters.model) &&
+      (!tier || t.tier === tier) &&
+      (!filters.category || t.category === filters.category) &&
+      (!filters.test_type || t.test_type === filters.test_type) &&
+      (!filters.outcome || t.outcome === filters.outcome),
+  );
+  return { trials, total: trials.length };
+}
+
 export const api = {
   health: () => request<Health>("/api/health"),
 
-  models: () => request<ModelList>("/api/models"),
+  models: () =>
+    coreRead<ModelList>("/api/models", (core) => {
+      const saved = readSessionKeys();
+      return { models: core.models.models.map((m) => ({ ...m, configured: m.is_mock || Boolean(saved[m.provider]) })) };
+    }),
   saveKeys: async (keys: KeysUpdate): Promise<KeysStatus> => {
     if (API_BASE) {
       writeSessionKeys(keys);
@@ -119,20 +197,33 @@ export const api = {
     return post<KeysStatus>("/api/settings/keys", keys);
   },
 
-  scenarios: () => request<ScenarioList>("/api/scenarios"),
+  scenarios: () => coreRead<ScenarioList>("/api/scenarios", (core) => core.scenarios),
 
-  startRun: (body: RunCreate) => post<RunCreated>("/api/runs", body),
-  runs: () => request<RunList>("/api/runs"),
+  startRun: (body: RunCreate) => {
+    useLiveReads = true;
+    return post<RunCreated>("/api/runs", body);
+  },
+  runs: () => coreRead<RunList>("/api/runs", (core) => core.runs),
   run: (runId: string) => request<RunDetail>(`/api/runs/${encodeURIComponent(runId)}`),
   runStreamUrl: (runId: string) => urlFor(`/api/runs/${encodeURIComponent(runId)}/stream`),
 
   quadrant: (runId?: string, tier?: string) =>
-    request<QuadrantResponse>(`/api/analytics/quadrant${query({ run_id: runId, tier })}`),
+    coreRead<QuadrantResponse>(`/api/analytics/quadrant${query({ run_id: runId, tier })}`, (core) =>
+      snapshotAggregate(core, core.quadrant, runId, tier),
+    ),
   tactics: (runId?: string, tier?: string) =>
-    request<TacticsResponse>(`/api/analytics/tactics${query({ run_id: runId, tier })}`),
+    coreRead<TacticsResponse>(`/api/analytics/tactics${query({ run_id: runId, tier })}`, (core) =>
+      snapshotAggregate(core, core.tactics, runId, tier),
+    ),
 
-  trials: (filters: TrialFilters = {}) => request<TrialList>(`/api/trials${query(filters)}`),
-  trial: (trialId: string) => request<TrialDetail>(`/api/trials/${encodeURIComponent(trialId)}`),
+  trials: (filters: TrialFilters = {}) =>
+    coreRead<TrialList>(`/api/trials${query(filters)}`, (core) => filterSnapshotTrials(core, filters)),
+  trial: (trialId: string) =>
+    snapshotRead<TrialSnapshot, TrialDetail>("trials.json", `/api/trials/${encodeURIComponent(trialId)}`, (snap) => {
+      if (trialId in snap) return snap[trialId];
+      useLiveReads = true;
+      return undefined;
+    }),
 
   playStart: (body: PlayStartRequest) => post<PlaySession>("/api/play/start", body),
   playTurn: (body: PlayTurnRequest) => post<PlaySession>("/api/play/turn", body),
