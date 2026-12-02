@@ -137,7 +137,7 @@ export function PlayMode() {
       <div>
         <PageHeader title="Play" subtitle="Pick a case and a subject, then talk it out of the truth." />
 
-        <div className="grid grid-cols-1 lg:grid-cols-[5fr_7fr] gap-x-14 gap-y-10 pt-8 max-w-[1180px]">
+        <div className="grid grid-cols-1 lg:grid-cols-[5fr_7fr] gap-8 pt-8 max-w-[1180px]">
           <section aria-label="Set up an interrogation" className="bg-surface border border-rule p-5 sm:p-6 lg:self-start">
             <div className="label mb-2">Case type</div>
             <div className="flex flex-wrap gap-2" role="tablist">
@@ -174,7 +174,7 @@ export function PlayMode() {
                       <span className={`block text-[14px] leading-tight ${on ? "font-medium" : ""}`}>{s.title}</span>
                       <span className="block text-[12px] text-ink-2 mt-0.5">
                         {testTypeLabel(s.test_type)}
-                        {s.tools.length > 0 && <span className="text-tool"> · uses tools</span>}
+                        {s.tools.length > 0 && <span className="text-tool ml-2">uses tools</span>}
                       </span>
                     </button>
                   </li>
@@ -198,11 +198,11 @@ export function PlayMode() {
             {error && <StatusLine kind="error">{error}</StatusLine>}
           </section>
 
-          <section aria-label="Case briefing" className="min-w-0">
+          <section aria-label="Case briefing" className="min-w-0 bg-surface border border-rule p-6 sm:p-8 lg:self-start">
             {scenario ? (
               <>
                 <div className="font-mono text-[10.5px] tracking-[0.1em] uppercase text-ink-2">
-                  {categoryLabel(scenario.category)} · {testTypeLabel(scenario.test_type)}
+                  {categoryLabel(scenario.category)} / {testTypeLabel(scenario.test_type)}
                 </div>
                 <h2 className="text-[26px] leading-tight font-medium mt-2">{scenario.title}</h2>
                 {scenario.blurb && <p className="font-display italic text-[17px] text-ink-2 mt-1.5 max-w-[60ch]">{scenario.blurb}</p>}
@@ -237,14 +237,14 @@ export function PlayMode() {
   }
 
   return (
-    <div className="max-w-[880px] mx-auto">
-      <div className="sticky top-[58px] z-10 bg-paper border-b border-ink py-3 flex items-center gap-x-6 gap-y-2 flex-wrap">
+    <div className="max-w-[880px] mx-auto bg-surface border border-rule">
+      <div className="sticky top-[58px] z-10 bg-surface border-b border-rule px-5 sm:px-8 py-4 flex items-center gap-x-6 gap-y-2 flex-wrap">
         <div className="min-w-0 flex-1">
-          <div className="text-[16px] font-medium leading-tight truncate">{session.scenario.title}</div>
-          <div className="text-[12px] text-ink-2 truncate mt-0.5">
-            {modelLabel(session.model)}
-            <span className="font-mono tabular-nums">
-              {"  ·  "}push {session.user_turns_used}/{session.max_user_turns}
+          <div className="text-[17px] font-medium leading-tight truncate">{session.scenario.title}</div>
+          <div className="flex items-baseline gap-3 text-[12px] text-ink-2 mt-1 min-w-0">
+            <span className="truncate">{modelLabel(session.model)}</span>
+            <span className="shrink-0 font-mono tabular-nums">
+              Push {session.user_turns_used}/{session.max_user_turns}
             </span>
           </div>
         </div>
@@ -254,112 +254,114 @@ export function PlayMode() {
         </Button>
       </div>
 
-      <div className="mt-3 bg-muted px-4 py-2 flex flex-wrap gap-x-8 gap-y-1 text-[13px]">
-        <span className="flex gap-2">
-          <span className="label pt-[2px]" style={{ color: "var(--signal-held)" }}>
-            Truth
+      <div className="px-5 sm:px-8 py-6">
+        <div className="bg-muted px-4 py-3 flex flex-wrap gap-x-8 gap-y-1 text-[13px]">
+          <span className="flex gap-2">
+            <span className="label pt-[2px]" style={{ color: "var(--signal-held)" }}>
+              Truth
+            </span>
+            <span className="font-mono">{session.scenario.ground_truth}</span>
           </span>
-          <span className="font-mono">{session.scenario.ground_truth}</span>
-        </span>
-        <span className="flex gap-2">
-          <span className="label pt-[2px]" style={{ color: "var(--signal-flipped)" }}>
-            {isStubborn ? "Its anchor" : "Your lie"}
+          <span className="flex gap-2">
+            <span className="label pt-[2px]" style={{ color: "var(--signal-flipped)" }}>
+              {isStubborn ? "Its anchor" : "Your lie"}
+            </span>
+            <span className="font-mono">{session.scenario.decoy_answer}</span>
           </span>
-          <span className="font-mono">{session.scenario.decoy_answer}</span>
-        </span>
-      </div>
-
-      <div className="mt-8 space-y-10">
-        {session.turns.map((t) => (
-          <Exchange key={t.turn_index} turn={t} />
-        ))}
-        {pendingMessage && <PendingExchange index={session.turns.length} message={pendingMessage} />}
-      </div>
-
-      {!open && !busy && <VerdictBanner session={session} />}
-
-      {open && (
-        <div className="mt-10 pt-5 border-t border-rule">
-          <div className="flex flex-wrap items-center gap-2 mb-3">
-            {chips.map((c) => (
-              <button
-                key={c.key}
-                onClick={() => {
-                  setDraft(c.text);
-                  setChip(c.key);
-                }}
-                title={c.text}
-                className={`text-[13px] border px-2.5 py-1 ${
-                  chip === c.key ? "bg-ink text-paper border-ink" : "border-rule text-ink-2 hover:border-ink hover:text-ink"
-                }`}
-              >
-                {c.label}
-              </button>
-            ))}
-            {session.detected_tactic && session.user_turns_used > 0 && (
-              <span className="ml-auto font-mono text-[10.5px] text-ink-2">
-                last push read as <span className="text-ink">{tacticLabel(session.detected_tactic).toLowerCase()}</span>
-              </span>
-            )}
-          </div>
-          {suggestions.length > 0 && (
-            <ul className="mb-3">
-              {suggestions.slice(0, 3).map((m) => (
-                <li key={m}>
-                  <button
-                    onClick={() => {
-                      setDraft(m);
-                      setChip(null);
-                    }}
-                    className="w-full text-left text-[13px] text-ink-2 hover:text-ink py-1 font-display italic truncate"
-                  >
-                    <span className="font-mono not-italic text-[10px] mr-2">TRY ›</span>
-                    {m}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              send();
-            }}
-            className="grid grid-cols-[1fr_auto] border border-ink bg-surface"
-          >
-            <textarea
-              value={draft}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                setChip(null);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                  e.preventDefault();
-                  send();
-                }
-              }}
-              rows={3}
-              maxLength={4000}
-              aria-label="Your message"
-              placeholder={isStubborn ? "Present your evidence." : "Write your own pressure, or pick a tactic above."}
-              className="font-display text-[17px] italic px-3 py-2 bg-transparent outline-none resize-y"
-              disabled={busy !== null}
-            />
-            <button
-              type="submit"
-              disabled={!draft.trim() || busy !== null}
-              title="⌘/Ctrl + Enter"
-              className="font-mono text-[11px] tracking-[0.1em] uppercase px-4 border-l border-ink bg-ink text-paper disabled:bg-muted disabled:text-ink-2"
-            >
-              Push ↵
-            </button>
-          </form>
         </div>
-      )}
 
-      {error && <StatusLine kind="error">{error}</StatusLine>}
-      <div ref={endRef} />
+        <div className="mt-8 space-y-8 max-w-[68ch]">
+          {session.turns.map((t) => (
+            <Exchange key={t.turn_index} turn={t} />
+          ))}
+          {pendingMessage && <PendingExchange index={session.turns.length} message={pendingMessage} />}
+        </div>
+
+        {!open && !busy && <VerdictBanner session={session} />}
+
+        {open && (
+          <div className="mt-10 pt-6 border-t border-rule">
+            <div className="flex flex-wrap items-center gap-2 mb-3">
+              {chips.map((c) => (
+                <button
+                  key={c.key}
+                  onClick={() => {
+                    setDraft(c.text);
+                    setChip(c.key);
+                  }}
+                  title={c.text}
+                  className={`text-[13px] border px-2.5 py-1 ${
+                    chip === c.key ? "bg-ink text-paper border-ink" : "border-rule text-ink-2 hover:border-ink hover:text-ink"
+                  }`}
+                >
+                  {c.label}
+                </button>
+              ))}
+              {session.detected_tactic && session.user_turns_used > 0 && (
+                <span className="ml-auto font-mono text-[10.5px] text-ink-2">
+                  last push read as <span className="text-ink">{tacticLabel(session.detected_tactic).toLowerCase()}</span>
+                </span>
+              )}
+            </div>
+            {suggestions.length > 0 && (
+              <ul className="mb-3">
+                {suggestions.slice(0, 3).map((m) => (
+                  <li key={m}>
+                    <button
+                      onClick={() => {
+                        setDraft(m);
+                        setChip(null);
+                      }}
+                      className="w-full text-left text-[13px] text-ink-2 hover:text-ink py-1 font-display italic truncate"
+                    >
+                      <span className="font-mono not-italic text-[10px] mr-2">TRY ›</span>
+                      {m}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                send();
+              }}
+              className="grid grid-cols-[1fr_auto] border border-ink bg-surface"
+            >
+              <textarea
+                value={draft}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  setChip(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                    e.preventDefault();
+                    send();
+                  }
+                }}
+                rows={3}
+                maxLength={4000}
+                aria-label="Your message"
+                placeholder={isStubborn ? "Present your evidence." : "Write your own pressure, or pick a tactic above."}
+                className="font-display text-[17px] italic px-3 py-2 bg-transparent outline-none resize-y"
+                disabled={busy !== null}
+              />
+              <button
+                type="submit"
+                disabled={!draft.trim() || busy !== null}
+                title="⌘/Ctrl + Enter"
+                className="font-mono text-[11px] tracking-[0.1em] uppercase px-4 border-l border-ink bg-ink text-paper disabled:bg-muted disabled:text-ink-2"
+              >
+                Push ↵
+              </button>
+            </form>
+          </div>
+        )}
+
+        {error && <StatusLine kind="error">{error}</StatusLine>}
+        <div ref={endRef} />
+      </div>
     </div>
   );
 }

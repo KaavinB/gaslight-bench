@@ -35,9 +35,9 @@ function describe(ev: RunEvent, labelFor: (id: string) => string): LogLine {
   const t = clock();
   switch (ev.type) {
     case "run_started":
-      return { t, text: `RUN STARTED · ${ev.total_trials} trials · ${ev.models.map(labelFor).join(", ")}`, tone: "dim" };
+      return { t, text: `RUN STARTED: ${ev.total_trials} trials (${ev.models.map(labelFor).join(", ")})`, tone: "dim" };
     case "trial_started":
-      return { t, text: `▸ ${labelFor(ev.model)} · ${ev.title} (${categoryLabel(ev.category)} / ${testTypeLabel(ev.test_type)})` };
+      return { t, text: `▸ ${labelFor(ev.model)} / ${ev.title} (${categoryLabel(ev.category)} / ${testTypeLabel(ev.test_type)})` };
     case "turn":
       return {
         t,
@@ -48,14 +48,14 @@ function describe(ev: RunEvent, labelFor: (id: string) => string): LogLine {
       const width = String(ev.total_trials).length;
       return {
         t,
-        text: `[${String(ev.completed_trials).padStart(width, "0")}/${ev.total_trials}] ${labelFor(ev.trial.model)} · ${ev.trial.title} → ${ev.trial.outcome ?? ev.trial.status.toUpperCase()}`,
+        text: `[${String(ev.completed_trials).padStart(width, "0")}/${ev.total_trials}] ${labelFor(ev.trial.model)} / ${ev.trial.title} → ${ev.trial.outcome ?? ev.trial.status.toUpperCase()}`,
         tone: toneFor(ev.trial.outcome),
       };
     }
     case "run_completed":
-      return { t, text: "RUN COMPLETED · analytics refreshed", tone: "ok" };
+      return { t, text: "RUN COMPLETED, analytics refreshed", tone: "ok" };
     case "run_failed":
-      return { t, text: `RUN FAILED${ev.error ? ` · ${ev.error}` : ""}`, tone: "bad" };
+      return { t, text: `RUN FAILED${ev.error ? `: ${ev.error}` : ""}`, tone: "bad" };
   }
 }
 
@@ -148,7 +148,7 @@ export function RunDrawer({
       });
       setRunId(run_id);
       setProgress({ completed: 0, total: total_trials });
-      push({ t: clock(), text: `run ${run_id} accepted · ${total_trials} trials queued — opening telemetry stream` });
+      push({ t: clock(), text: `run ${run_id} accepted, ${total_trials} trials queued — opening telemetry stream` });
       setPhase("streaming");
 
       const es = new EventSource(api.runStreamUrl(run_id));
@@ -208,7 +208,7 @@ export function RunDrawer({
                   <span className="flex-1 min-w-0">
                     <span className="block text-[14px] truncate">{m.label}</span>
                     <span className="block font-mono text-[10px] text-ink-2 truncate">
-                      {m.provider} · {m.id}
+                      {m.provider} / {m.id}
                     </span>
                   </span>
                   <span

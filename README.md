@@ -10,6 +10,10 @@ Test whether small AI models stick to the truth when you argue with them, or fol
   <img src="https://img.shields.io/badge/React_%2B_Vite-Frontend-1E4E79?style=flat-square" alt="React + Vite" />
 </p>
 
+**[Try the live demo](https://kaavinb.github.io/gaslight-bench/)**
+
+<sub>The backend runs on Render's free tier, so the first visit can take 20 to 30 seconds to wake up.</sub>
+
 <br />
 
 <img src="docs/quadrant.png" alt="Gaslight Bench 2D Quadrant Plot showing 5 small models" width="100%" />

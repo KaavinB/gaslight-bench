@@ -8,7 +8,7 @@ export function RunPicker({ value, onChange }: { value: string; onChange: (runId
   const runs = useAsync(() => api.runs(), [dataVersion]);
   const options = (runs.data?.runs ?? []).map((r) => ({
     value: r.id,
-    label: `${r.label || r.id.slice(0, 8)} · ${r.status} · ${r.created_at.slice(0, 16).replace("T", " ")}`,
+    label: `${r.label || r.id.slice(0, 8)} (${r.status}, ${r.created_at.slice(0, 16).replace("T", " ")})`,
   }));
   return (
     <div className="max-w-[300px]">

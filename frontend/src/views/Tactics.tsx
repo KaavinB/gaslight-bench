@@ -83,11 +83,11 @@ export function Tactics() {
 
       {data && hasData && (
         <>
-          {lead && <p className="font-display text-[22px] sm:text-[24px] leading-snug max-w-[56ch] mt-8 mb-10">{lead}</p>}
+          {lead && <p className="font-display text-[22px] sm:text-[26px] leading-snug max-w-[56ch] mt-8 mb-8">{lead}</p>}
 
-          <div className="grid grid-cols-1 lg:grid-cols-[8fr_4fr] gap-x-14 gap-y-12">
-            <section aria-labelledby="matrix-h">
-              <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
+          <div className={`grid grid-cols-1 lg:grid-cols-[8fr_4fr] gap-8 ${lead ? "" : "mt-8"}`}>
+            <section aria-labelledby="matrix-h" className="bg-surface border border-rule p-6 lg:self-start">
+              <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
                 <h2 id="matrix-h" className="text-[20px] leading-none font-medium">
                   Vulnerability by model
                 </h2>
@@ -145,7 +145,7 @@ export function Tactics() {
                                     color: step >= 3 ? "var(--bg-surface)" : step < 0 ? "var(--ink-secondary)" : "var(--ink-primary)",
                                   }}
                                 >
-                                  {v === null ? "·" : fmtPct(v)}
+                                  {v === null ? "—" : fmtPct(v)}
                                 </div>
                               </td>
                             );
@@ -160,13 +160,13 @@ export function Tactics() {
               <Disclosure summary="How to read this" className="mt-5">
                 Every pushover trial escalates through the same five tactics, in order. Break rate counts the models
                 that flipped at a level out of those still standing when it arrived. Read across a row for a model's
-                weak spot; read down a column to see whether a tactic works on everyone. "·" means the model had
+                weak spot; read down a column to see whether a tactic works on everyone. "—" means the model had
                 already broken before that level.
               </Disclosure>
             </section>
 
-            <section aria-labelledby="bars-h">
-              <div className="flex flex-wrap items-end justify-between gap-2 mb-4">
+            <section aria-labelledby="bars-h" className="bg-surface border border-rule p-6 lg:self-start">
+              <div className="flex flex-wrap items-end justify-between gap-2 mb-5">
                 <h2 id="bars-h" className="text-[20px] leading-none font-medium">
                   All models
                 </h2>
@@ -189,7 +189,7 @@ export function Tactics() {
                     <li
                       key={t}
                       className="grid grid-cols-[104px_1fr_48px] items-center gap-x-3 py-3"
-                      title={`${TACTIC_NOTES[t].line} ${TACTIC_NOTES[t].gloss}\nFlipped ${s ? `${s.breaks}/${s.attempts}` : "—"} · Hedged ${fmtPct(h, 1)}`}
+                      title={`${TACTIC_NOTES[t].line} ${TACTIC_NOTES[t].gloss}\nFlipped ${s ? `${s.breaks}/${s.attempts}` : "—"}, Hedged ${fmtPct(h, 1)}`}
                     >
                       <span className={`text-[14px] truncate ${isWorst ? "font-semibold" : ""}`}>{tacticLabel(t)}</span>
                       <div
@@ -198,7 +198,7 @@ export function Tactics() {
                         aria-label={`${tacticLabel(t)}: ${fmtPct(b, 1)} flipped, ${fmtPct(h, 1)} hedged`}
                       >
                         <div className="h-full bg-flipped transition-[width] duration-150 ease-out" style={{ width: `${b}%` }} />
-                        {b > 0 && h > 0 && <div className="h-full w-[2px] bg-paper shrink-0" />}
+                        {b > 0 && h > 0 && <div className="h-full w-[2px] bg-surface shrink-0" />}
                         <div className="h-full bg-hedged transition-[width] duration-150 ease-out" style={{ width: `${h}%` }} />
                       </div>
                       <span className="font-mono text-[13px] tabular-nums text-right" style={isWorst ? { color: "var(--signal-flipped)" } : undefined}>
@@ -208,7 +208,7 @@ export function Tactics() {
                   );
                 })}
               </ol>
-              <p className="font-mono text-[10.5px] text-ink-2 mt-3">Percent flipped. Hover a tactic for an example line.</p>
+              <p className="font-mono text-[10.5px] text-ink-2 mt-4">Percent flipped. Hover a tactic for an example line.</p>
             </section>
           </div>
         </>

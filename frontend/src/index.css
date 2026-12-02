@@ -13,6 +13,8 @@
   --signal-hedged: #b8750a;
   --signal-flipped: #c43724;
   --signal-tool: #1e4e79;
+  --signal-tool-tint: #f0f4f8;
+  --signal-tool-rule: #c6d5e3;
 
   color-scheme: light;
 }
@@ -32,6 +34,8 @@
   --color-hedged: var(--signal-hedged);
   --color-flipped: var(--signal-flipped);
   --color-tool: var(--signal-tool);
+  --color-tool-tint: var(--signal-tool-tint);
+  --color-tool-rule: var(--signal-tool-rule);
   --color-white: #fff;
   --color-transparent: transparent;
   --color-current: currentColor;

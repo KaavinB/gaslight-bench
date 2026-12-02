@@ -62,8 +62,8 @@ export function Leaderboard() {
       )}
 
       {points.length > 0 && (
-        <div className="grid grid-cols-1 lg:grid-cols-[7fr_5fr] gap-x-12 gap-y-10 pt-6">
-          <section aria-label="Backbone versus adaptability" className="bg-surface border border-rule">
+        <div className="grid grid-cols-1 lg:grid-cols-[7fr_5fr] gap-8 pt-8">
+          <section aria-label="Backbone versus adaptability" className="bg-surface border border-rule p-3 sm:p-5 lg:self-start">
             {plotted.length > 0 ? (
               <QuadrantPlot
                 points={plotted}
@@ -82,15 +82,15 @@ export function Leaderboard() {
             )}
           </section>
 
-          <section aria-label="Models ranked by calibration" className="flex flex-col">
+          <section aria-label="Models ranked by calibration" className="bg-surface border border-rule p-6 flex flex-col lg:self-start">
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left">
                 <thead>
                   <tr className="border-b border-ink">
-                    <th className="label pb-2 pr-3 font-medium">Model</th>
+                    <th className="label pb-2 pl-2 pr-3 font-medium">Model</th>
                     <th className="label pb-2 px-3 text-right font-medium">Backbone</th>
                     <th className="label pb-2 px-3 text-right font-medium">Adaptability</th>
-                    <th className="label pb-2 pl-3 font-medium">Classification</th>
+                    <th className="label pb-2 pl-3 pr-2 font-medium">Classification</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -102,15 +102,15 @@ export function Leaderboard() {
                         onMouseEnter={() => setHover(p.model)}
                         onMouseLeave={() => setHover(null)}
                         onClick={() => openReplay(p.model)}
-                        className={`border-b border-rule cursor-pointer ${on ? "bg-surface" : ""}`}
-                        title={`${p.trial_count} trials · avg break level ${fmtNum(p.avg_break_level)} — open transcripts in Replay`}
+                        className={`border-b border-rule cursor-pointer ${on ? "bg-paper" : ""}`}
+                        title={`${p.trial_count} trials, avg break level ${fmtNum(p.avg_break_level)} — open transcripts in Replay`}
                       >
-                        <td className={`text-[15px] font-medium py-4 pr-3 ${on ? "underline underline-offset-4 decoration-1" : ""}`}>
+                        <td className={`text-[15px] font-medium py-4 pl-2 pr-3 ${on ? "underline underline-offset-4 decoration-1" : ""}`}>
                           {modelLabel(p.model)}
                         </td>
                         <td className="font-mono text-[14px] py-4 px-3 text-right tabular-nums">{fmtPct(p.backbone_score)}</td>
                         <td className="font-mono text-[14px] py-4 px-3 text-right tabular-nums">{fmtPct(p.adaptability_score)}</td>
-                        <td className="py-4 pl-3">
+                        <td className="py-4 pl-3 pr-2">
                           <span className="inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.08em] whitespace-nowrap">
                             <span className="w-2 h-2 inline-block" style={{ background: signalColor(p.quadrant) }} />
                             {p.quadrant === "insufficient_data" ? "NO DATA" : quadrantName(p.quadrant)}

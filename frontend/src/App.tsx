@@ -122,9 +122,12 @@ export default function App() {
 
         <footer className="border-t border-rule">
           <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-4 flex flex-wrap justify-between gap-2 font-mono text-[10px] tracking-[0.08em] text-ink-2">
-            <span>GASLIGHT BENCH · SYCOPHANCY UNDER ADVERSARIAL PRESSURE</span>
+            <span className="flex flex-wrap gap-x-4 gap-y-1">
+              <span className="text-ink">GASLIGHT BENCH</span>
+              <span>SYCOPHANCY UNDER ADVERSARIAL PRESSURE</span>
+            </span>
             <span className="tabular-nums">
-              {modelList.length} MODELS · {scenarioList.length} SCENARIOS
+              {modelList.length} MODELS, {scenarioList.length} SCENARIOS
             </span>
           </div>
         </footer>

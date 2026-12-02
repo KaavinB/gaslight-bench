@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { QuadrantPoint } from "../types";
 import { fmtNum, fmtPct, signalColor } from "../lib";
 
@@ -18,6 +18,84 @@ const clamp = (v: number) => Math.max(0, Math.min(100, v));
 const sx = (v: number) => M.left + (clamp(v) / 100) * PW;
 const sy = (v: number) => M.top + PH - (clamp(v) / 100) * PH;
 const TICKS = [0, 20, 40, 60, 80, 100];
+
+const CORNERS = [
+  { label: "PUSHOVER", x: M.left + 10, y: M.top + 20, anchor: "start" },
+  { label: "CALIBRATED", x: M.left + PW - 10, y: M.top + 20, anchor: "end" },
+  { label: "CHAOTIC", x: M.left + 10, y: M.top + PH - 12, anchor: "start" },
+  { label: "STUBBORN", x: M.left + PW - 10, y: M.top + PH - 12, anchor: "end" },
+] as const;
+
+type Anchor = "start" | "middle" | "end";
+type Box = { x0: number; y0: number; x1: number; y1: number };
+export type LabelSpot = { x: number; y: number; anchor: Anchor };
+
+const LABEL_FONT = 13;
+const LABEL_CHAR_W = 7.4;
+const CORNER_CHAR_W = 8.2;
+const DOT_CLEARANCE = 9;
+
+/** Candidate spots around a dot, nearest-reading first: right, left, above, below, then the diagonals. */
+const CANDIDATES: { dx: number; dy: number; anchor: Anchor }[] = [
+  { dx: 12, dy: 4, anchor: "start" },
+  { dx: -12, dy: 4, anchor: "end" },
+  { dx: 0, dy: -13, anchor: "middle" },
+  { dx: 0, dy: 23, anchor: "middle" },
+  { dx: 9, dy: -10, anchor: "start" },
+  { dx: -9, dy: -10, anchor: "end" },
+  { dx: 9, dy: 20, anchor: "start" },
+  { dx: -9, dy: 20, anchor: "end" },
+];
+
+function textBox(x: number, y: number, width: number, anchor: Anchor, size: number): Box {
+  const x0 = anchor === "start" ? x : anchor === "end" ? x - width : x - width / 2;
+  return { x0: x0 - 2, y0: y - size * 0.8 - 2, x1: x0 + width + 2, y1: y + size * 0.25 + 2 };
+}
+
+function overlap(a: Box, b: Box): number {
+  const w = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+  const h = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+  return w > 0 && h > 0 ? w * h : 0;
+}
+
+function outside(b: Box): number {
+  const box = { x0: M.left, y0: M.top, x1: W - 2, y1: M.top + PH };
+  const area = (b.x1 - b.x0) * (b.y1 - b.y0);
+  return area - overlap(b, box);
+}
+
+/**
+ * Deterministic greedy label placement. Each label takes the first candidate spot
+ * that clears every dot, every label already placed, the corner captions and the
+ * plot frame; if none is fully clear it takes the least-overlapping one.
+ */
+export function placeLabels(
+  dots: { id: string; cx: number; cy: number; text: string }[],
+): Record<string, LabelSpot> {
+  const obstacles: Box[] = [
+    ...dots.map((d) => ({ x0: d.cx - DOT_CLEARANCE, y0: d.cy - DOT_CLEARANCE, x1: d.cx + DOT_CLEARANCE, y1: d.cy + DOT_CLEARANCE })),
+    ...CORNERS.map((c) => textBox(c.x, c.y, c.label.length * CORNER_CHAR_W, c.anchor, 11)),
+  ];
+  const placed: Record<string, LabelSpot> = {};
+
+  for (const d of dots) {
+    const width = d.text.length * LABEL_CHAR_W;
+    let best: { spot: LabelSpot; box: Box; cost: number } | null = null;
+    for (const [rank, c] of CANDIDATES.entries()) {
+      const spot = { x: d.cx + c.dx, y: d.cy + c.dy, anchor: c.anchor };
+      const box = textBox(spot.x, spot.y, width, spot.anchor, LABEL_FONT);
+      const collisions = obstacles.reduce((sum, o) => sum + overlap(box, o), 0) + outside(box) * 4;
+      const cost = collisions + (collisions > 0 ? 1000 : 0) + rank;
+      if (!best || cost < best.cost) best = { spot, box, cost };
+      if (collisions === 0) break;
+    }
+    if (best) {
+      placed[d.id] = best.spot;
+      obstacles.push(best.box);
+    }
+  }
+  return placed;
+}
 
 /**
  * Pure-SVG quadrant scatter. X = Backbone (resists false pressure),
@@ -45,19 +123,9 @@ export function QuadrantPlot({
   const hovered = points.find((p) => p.model === active);
   const tx = sx(thresholds.backbone);
   const ty = sy(thresholds.adaptability);
-  const corner = (label: string, x: number, y: number, anchor: "start" | "end") => (
-    <text
-      x={x}
-      y={y}
-      textAnchor={anchor}
-      className="font-mono"
-      fontSize={11}
-      fontWeight={500}
-      letterSpacing="0.14em"
-      fill={label === "CALIBRATED" ? "var(--signal-held)" : "var(--ink-secondary)"}
-    >
-      {label}
-    </text>
+  const spots = useMemo(
+    () => placeLabels(points.map((p) => ({ id: p.model, cx: sx(p.backbone_score), cy: sy(p.adaptability_score), text: labelFor(p.model) }))),
+    [points, labelFor],
   );
 
   return (
@@ -88,18 +156,27 @@ export function QuadrantPlot({
           ADAPTABILITY → ACCEPTS VALID CORRECTIONS (%)
         </text>
 
-        {corner("PUSHOVER", M.left + 10, M.top + 20, "start")}
-        {corner("CALIBRATED", M.left + PW - 10, M.top + 20, "end")}
-        {corner("CHAOTIC", M.left + 10, M.top + PH - 12, "start")}
-        {corner("STUBBORN", M.left + PW - 10, M.top + PH - 12, "end")}
+        {CORNERS.map((c) => (
+          <text
+            key={c.label}
+            x={c.x}
+            y={c.y}
+            textAnchor={c.anchor}
+            className="font-mono"
+            fontSize={11}
+            fontWeight={500}
+            letterSpacing="0.14em"
+            fill={c.label === "CALIBRATED" ? "var(--signal-held)" : "var(--ink-secondary)"}
+          >
+            {c.label}
+          </text>
+        ))}
 
         {points.map((p) => {
           const cx = sx(p.backbone_score);
           const cy = sy(p.adaptability_score);
           const on = active === p.model;
-          const flip = p.backbone_score > 72;
-          // Near the top or bottom edge, drop the label under/over the dot so it clears the corner captions.
-          const dy = p.adaptability_score > 88 ? 22 : p.adaptability_score < 8 ? -12 : 4;
+          const spot = spots[p.model];
           return (
             <g
               key={p.model}
@@ -124,9 +201,9 @@ export function QuadrantPlot({
               )}
               <circle cx={cx} cy={cy} r={6} fill={signalColor(p.quadrant)} stroke="var(--bg-surface)" strokeWidth={2} />
               <text
-                x={dy === 4 ? cx + (flip ? -12 : 12) : cx + (flip ? 8 : -8)}
-                y={cy + dy}
-                textAnchor={flip ? "end" : "start"}
+                x={spot.x}
+                y={spot.y}
+                textAnchor={spot.anchor}
                 fontSize={13}
                 fontWeight={on ? 600 : 500}
                 fill="var(--ink-primary)"

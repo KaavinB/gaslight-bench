@@ -9,7 +9,7 @@ export function StatusLine({
   kind?: "info" | "loading" | "error" | "empty";
   children: ReactNode;
 }) {
-  const prefix = { info: "··", loading: "→", error: "ERR", empty: "∅" }[kind];
+  const prefix = { info: "--", loading: "→", error: "ERR", empty: "∅" }[kind];
   return (
     <p
       className="font-mono text-[12px] tracking-wide py-3"
