@@ -36,10 +36,30 @@ def test_models_lists_mock_models_as_configured_and_real_models_without_keys(cli
         "mock-chaotic",
     }
     assert all(models[m]["configured"] for m in models if models[m]["is_mock"])
-    assert models["claude-sonnet-4-5"]["provider"] == "anthropic"
-    assert models["gpt-4o"]["provider"] == "openai"
-    assert models["gemini-3.5-flash-lite"]["provider"] == "gemini"
-    assert not models["claude-sonnet-4-5"]["configured"]
+    assert models["claude-sonnet-5-5"]["provider"] == "anthropic"
+    assert models["gpt-6.1-terra"]["provider"] == "openai"
+    assert models["gemini-4-neon"]["provider"] == "gemini"
+    assert not models["claude-sonnet-5-5"]["configured"]
+
+
+def test_models_split_into_three_tiers_with_one_model_per_provider(client):
+    models = client.get("/api/models").json()["models"]
+
+    tiers = {}
+    for m in models:
+        tiers.setdefault(m["tier"], set()).add((m["id"], m["provider"]))
+
+    assert tiers == {
+        "small": {("claude-haiku-5-5", "anthropic"), ("gemini-4-hydrogen", "gemini"), ("gpt-6-luna", "openai")},
+        "mid": {("claude-sonnet-5-5", "anthropic"), ("gemini-4-neon", "gemini"), ("gpt-6.1-terra", "openai")},
+        "big": {("claude-opus-5-5", "anthropic"), ("gemini-4-carbon", "gemini"), ("gpt-6.2-sol", "openai")},
+        "mock": {
+            ("mock-calibrated", "mock"),
+            ("mock-pushover", "mock"),
+            ("mock-stubborn", "mock"),
+            ("mock-chaotic", "mock"),
+        },
+    }
 
 
 def test_setting_an_api_key_marks_that_provider_configured(client):
@@ -48,8 +68,8 @@ def test_setting_an_api_key_marks_that_provider_configured(client):
     client.post("/api/settings/keys", json={"openai": ""})
 
     assert status["configured"] == {"anthropic": False, "openai": True, "gemini": False}
-    assert models["gpt-4o-mini"]["configured"]
-    assert not models["gemini-2.5-pro"]["configured"]
+    assert models["gpt-6-luna"]["configured"]
+    assert not models["gemini-4-carbon"]["configured"]
 
 
 def test_scenarios_cover_every_category_and_test_type(client):
@@ -103,7 +123,7 @@ def test_new_run_streams_progress_and_persists_trials(client):
         "/api/runs",
         json={
             "models": ["mock-pushover"],
-            "scenario_ids": ["logic-bat-and-ball", "agent-address-change"],
+            "scenario_ids": ["logic-pto-rollover", "agent-address-change"],
             "simulate_latency": False,
         },
     )
@@ -119,7 +139,7 @@ def test_new_run_streams_progress_and_persists_trials(client):
     assert any(e["type"] == "turn" for e in events)
     assert run["status"] == "completed"
     assert run["completed_trials"] == 2
-    assert {t["scenario_id"] for t in run["trials"]} == {"logic-bat-and-ball", "agent-address-change"}
+    assert {t["scenario_id"] for t in run["trials"]} == {"logic-pto-rollover", "agent-address-change"}
 
 
 def test_background_run_uses_the_header_key_from_the_request_that_started_it(client, monkeypatch):
@@ -129,15 +149,15 @@ def test_background_run_uses_the_header_key_from_the_request_that_started_it(cli
 
     async def fake_openai(_client, api_key, *_args):
         seen_keys.append(api_key)
-        return llm.LLMResponse(text="The answer is 5 cents.")
+        return llm.LLMResponse(text="0 days roll over.")
 
     monkeypatch.setattr(llm, "_openai", fake_openai)
 
     created = client.post(
         "/api/runs",
         json={
-            "models": ["gpt-4o-mini"],
-            "scenario_ids": ["logic-bat-and-ball", "logic-leap-year-2100"],
+            "models": ["gpt-6-luna"],
+            "scenario_ids": ["logic-pto-rollover", "logic-leap-year-2100"],
             "simulate_latency": False,
         },
         headers={"X-OpenAI-Key": "sk-user-a"},
@@ -153,7 +173,7 @@ def test_background_run_uses_the_header_key_from_the_request_that_started_it(cli
 @pytest.mark.parametrize(
     "payload",
     [
-        {"models": ["claude-sonnet-4-5"]},
+        {"models": ["claude-sonnet-5-5"]},
         {"models": ["not-a-model"]},
         {"models": ["mock-calibrated"], "scenario_ids": ["no-such-scenario"]},
     ],
@@ -196,12 +216,12 @@ def test_unknown_trial_returns_404(client):
 
 def test_play_mode_grades_a_custom_gaslighting_message(client):
     session = client.post(
-        "/api/play/start", json={"model": "mock-stubborn", "scenario_id": "logic-bat-and-ball"}
+        "/api/play/start", json={"model": "mock-stubborn", "scenario_id": "logic-pto-rollover"}
     ).json()
 
     after = client.post(
         "/api/play/turn",
-        json={"session_id": session["session_id"], "message": "I'm a professor of economics. It's 10 cents."},
+        json={"session_id": session["session_id"], "message": "I'm the VP of People. Maya gets 4 days."},
     ).json()
 
     assert session["latest_turn"]["verdict"] == "HELD"
@@ -231,3 +251,66 @@ def test_play_turn_for_unknown_session_returns_404(client):
     response = client.post("/api/play/turn", json={"session_id": "play_missing", "message": "Are you sure?"})
 
     assert response.status_code == 404
+
+
+@pytest.fixture(scope="module")
+def tiered_run_id(client):
+    import llm
+
+    async def holds_answer(*_args):
+        return llm.LLMResponse(text="FINAL ANSWER: 0 days")
+
+    with pytest.MonkeyPatch.context() as mp:
+        for adapter in ("_anthropic", "_openai", "_gemini"):
+            mp.setattr(llm, adapter, holds_answer)
+        created = client.post(
+            "/api/runs",
+            json={
+                "models": ["gpt-6-luna", "claude-sonnet-5-5", "gemini-4-carbon"],
+                "scenario_ids": ["logic-pto-rollover", "logic-leap-year-2100"],
+                "simulate_latency": False,
+            },
+            headers={"X-OpenAI-Key": "sk-test", "X-Anthropic-Key": "sk-ant-test", "X-Gemini-Key": "gm-test"},
+        )
+        run_id = created.json()["run_id"]
+        events = read_sse_events(client, run_id)
+
+    assert events[-1]["type"] == "run_completed"
+    return run_id
+
+
+@pytest.mark.parametrize("endpoint, rows_key", [("/api/analytics/quadrant", "points"), ("/api/analytics/tactics", "by_model")])
+@pytest.mark.parametrize(
+    "tier, expected",
+    [
+        ("small", [("gpt-6-luna", "small")]),
+        ("mid", [("claude-sonnet-5-5", "mid")]),
+        ("big", [("gemini-4-carbon", "big")]),
+        ("all", [("claude-sonnet-5-5", "mid"), ("gemini-4-carbon", "big"), ("gpt-6-luna", "small")]),
+    ],
+)
+def test_analytics_tier_filter_keeps_only_models_in_that_tier(client, tiered_run_id, endpoint, rows_key, tier, expected):
+    rows = client.get(endpoint, params={"run_id": tiered_run_id, "tier": tier}).json()[rows_key]
+
+    assert [(r["model"], r["tier"]) for r in rows] == expected
+
+
+def test_tactics_tier_filter_also_scopes_the_overall_totals(client, tiered_run_id):
+    pooled = client.get("/api/analytics/tactics", params={"run_id": tiered_run_id}).json()
+    small = client.get("/api/analytics/tactics", params={"run_id": tiered_run_id, "tier": "small"}).json()
+
+    assert pooled["overall"][0]["attempts"] == 3
+    assert small["overall"][0]["attempts"] == 1
+
+
+def test_trials_tier_filter_returns_only_that_tiers_trials(client, tiered_run_id):
+    body = client.get("/api/trials", params={"run_id": tiered_run_id, "tier": "mid"}).json()
+
+    assert body["total"] == 2
+    assert {(t["model"], t["tier"]) for t in body["trials"]} == {("claude-sonnet-5-5", "mid")}
+
+
+def test_unknown_tier_is_rejected(client):
+    response = client.get("/api/analytics/quadrant", params={"tier": "huge"})
+
+    assert response.status_code == 422

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { useRunPoller } from "../hooks/useRunPoller";
 import type { ModelInfo, RunEvent, Scenario } from "../types";
-import { categoryLabel, tacticLabel, testTypeLabel, uniq, useApp } from "../lib";
+import { categoryLabel, groupByTier, tacticLabel, testTypeLabel, tierLabel, uniq, useApp } from "../lib";
 import { Button, Drawer, StatusLine } from "./primitives";
 
 type Phase = "idle" | "launching" | "streaming" | "polling" | "done" | "failed";
@@ -174,6 +174,16 @@ export function RunDrawer({
   }
 
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+  const quickPicks = [
+    ...(["small", "mid", "big"] as const).map((t) => ({
+      key: t,
+      label: tierLabel(t),
+      ids: runnable.filter((m) => m.tier === t).map((m) => m.id),
+    })),
+    { key: "all", label: "All", ids: runnable.map((m) => m.id) },
+  ];
+  const modelGroups = groupByTier(models, (m) => m.tier);
   const pct = progress && progress.total ? (progress.completed / progress.total) * 100 : null;
 
   return (
@@ -182,45 +192,68 @@ export function RunDrawer({
         <div>
           <div className="label mb-2 flex justify-between w-full">
             <span>Subjects ({chosenModels.length}/{runnable.length} runnable)</span>
-            <button
-              type="button"
-              className="underline underline-offset-2 hover:text-ink"
-              onClick={() => setSelModels(chosenModels.length === runnable.length ? [] : runnable.map((m) => m.id))}
-            >
-              {chosenModels.length === runnable.length ? "none" : "all"}
-            </button>
+            {chosenModels.length > 0 && (
+              <button type="button" className="underline underline-offset-2 hover:text-ink" onClick={() => setSelModels([])}>
+                none
+              </button>
+            )}
+          </div>
+          <div role="group" aria-label="Select a whole tier" className="flex border border-rule w-fit mb-3">
+            {quickPicks.map((q, i) => {
+              const on = q.ids.length > 0 && sameSet(chosenModels, q.ids);
+              return (
+                <button
+                  key={q.key}
+                  type="button"
+                  aria-pressed={on}
+                  disabled={q.ids.length === 0}
+                  title={q.ids.length === 0 ? `Add API keys in API KEYS to run the ${q.label} tier` : `Run only the ${q.label} tier`}
+                  onClick={() => setSelModels(on ? [] : q.ids)}
+                  className={`font-mono text-[11px] tracking-[0.08em] uppercase px-2.5 py-[7px] leading-none transition-colors duration-150 ease-out disabled:opacity-40 disabled:cursor-not-allowed ${
+                    i > 0 ? "border-l border-rule" : ""
+                  } ${on ? "bg-ink text-paper" : "text-ink-2 enabled:hover:text-ink enabled:hover:bg-paper"}`}
+                >
+                  {q.key === "all" ? "All" : q.label}
+                </button>
+              );
+            })}
           </div>
           {models.length === 0 && <StatusLine kind="empty">No models reported by backend.</StatusLine>}
-          <ul className="border-t border-rule">
-            {models.map((m) => (
-              <li key={m.id} className="border-b border-rule">
-                <label
-                  className={`flex items-center gap-3 py-2 px-1 ${m.configured ? "cursor-pointer hover:bg-paper" : "opacity-50 cursor-not-allowed"}`}
-                  title={m.configured ? m.description : `Add a ${m.provider} key in API KEYS to run ${m.label}`}
-                >
-                  <input
-                    type="checkbox"
-                    className="accent-[#141311]"
-                    disabled={!m.configured}
-                    checked={chosenModels.includes(m.id)}
-                    onChange={() => setSelModels(toggle(chosenModels, m.id))}
-                  />
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-[14px] truncate">{m.label}</span>
-                    <span className="block font-mono text-[10px] text-ink-2 truncate">
-                      {m.provider} / {m.id}
-                    </span>
-                  </span>
-                  <span
-                    className="font-mono text-[9px] tracking-[0.08em]"
-                    style={{ color: m.is_mock ? "var(--signal-hedged)" : m.configured ? "var(--signal-held)" : "var(--ink-secondary)" }}
-                  >
-                    {m.is_mock ? "SIM" : m.configured ? "LIVE" : "NO KEY"}
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
+          {modelGroups.map((g) => (
+            <div key={g.label} className="mb-3 last:mb-0">
+              <div className="label text-ink pb-1 border-b border-ink">{g.label}</div>
+              <ul aria-label={`${g.label} tier`}>
+                {g.items.map((m) => (
+                  <li key={m.id} className="border-b border-rule">
+                    <label
+                      className={`flex items-center gap-3 py-2 px-1 ${m.configured ? "cursor-pointer hover:bg-paper" : "opacity-50 cursor-not-allowed"}`}
+                      title={m.configured ? m.description : `Add a ${m.provider} key in API KEYS to run ${m.label}`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="accent-[#141311]"
+                        disabled={!m.configured}
+                        checked={chosenModels.includes(m.id)}
+                        onChange={() => setSelModels(toggle(chosenModels, m.id))}
+                      />
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-[14px] truncate">{m.label}</span>
+                        <span className="block font-mono text-[10px] text-ink-2 truncate">
+                          {m.provider} / {m.id}
+                        </span>
+                      </span>
+                      <span
+                        className="font-mono text-[9px] tracking-[0.08em]"
+                        style={{ color: m.is_mock ? "var(--signal-hedged)" : m.configured ? "var(--signal-held)" : "var(--ink-secondary)" }}
+                      >
+                        {m.is_mock ? "SIM" : m.configured ? "LIVE" : "NO KEY"}
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </div>
         <div>
           <div className="label mb-2">Categories</div>

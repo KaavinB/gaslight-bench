@@ -2,7 +2,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { BackboneMeter, Disclosure, OutcomeDot, OutcomeTag, PageHeader, Select, StatusLine } from "../components/primitives";
 import { Exchange } from "../components/Transcript";
-import { categoryLabel, fmtNum, setParams, tacticLabel, testTypeLabel, uniq, useApp, useAsync, useRoute } from "../lib";
+import {
+  categoryLabel,
+  fmtNum,
+  groupByTier,
+  setParams,
+  tacticLabel,
+  testTypeLabel,
+  uniq,
+  useApp,
+  useAsync,
+  useRoute,
+} from "../lib";
 import { OUTCOMES, type TrialDetail } from "../types";
 
 const FILTER_KEYS = ["run", "model", "category", "test_type", "outcome"] as const;
@@ -126,10 +137,13 @@ export function Replay() {
     }
   }, [trials, trialId]);
 
-  const modelOpts = useMemo(
-    () => uniq([...models.map((m) => m.id), ...(trials ?? []).map((t) => t.model), f.model].filter(Boolean)),
-    [models, trials, f.model],
-  );
+  const modelGroups = useMemo(() => {
+    const ids = uniq([...models.map((m) => m.id), ...(trials ?? []).map((t) => t.model), f.model].filter(Boolean));
+    return groupByTier(ids, (id) => models.find((m) => m.id === id)?.tier).map((g) => ({
+      label: g.label,
+      options: g.items.map((id) => ({ value: id, label: modelLabel(id) })),
+    }));
+  }, [models, trials, f.model, modelLabel]);
   const catOpts = useMemo(() => uniq(scenarios.map((s) => s.category)).sort(), [scenarios]);
   const typeOpts = useMemo(() => uniq(scenarios.map((s) => s.test_type)).sort(), [scenarios]);
   const anyFilter = !!(f.model || f.category || f.test_type || f.outcome || f.run);
@@ -147,7 +161,7 @@ export function Replay() {
                   label="Model"
                   value={f.model}
                   onChange={(v) => update({ model: v, trial: undefined })}
-                  options={modelOpts.map((m) => ({ value: m, label: modelLabel(m) }))}
+                  groups={modelGroups}
                   allLabel="All models"
                 />
               </div>

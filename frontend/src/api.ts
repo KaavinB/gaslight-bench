@@ -126,8 +126,10 @@ export const api = {
   run: (runId: string) => request<RunDetail>(`/api/runs/${encodeURIComponent(runId)}`),
   runStreamUrl: (runId: string) => urlFor(`/api/runs/${encodeURIComponent(runId)}/stream`),
 
-  quadrant: (runId?: string) => request<QuadrantResponse>(`/api/analytics/quadrant${query({ run_id: runId })}`),
-  tactics: (runId?: string) => request<TacticsResponse>(`/api/analytics/tactics${query({ run_id: runId })}`),
+  quadrant: (runId?: string, tier?: string) =>
+    request<QuadrantResponse>(`/api/analytics/quadrant${query({ run_id: runId, tier })}`),
+  tactics: (runId?: string, tier?: string) =>
+    request<TacticsResponse>(`/api/analytics/tactics${query({ run_id: runId, tier })}`),
 
   trials: (filters: TrialFilters = {}) => request<TrialList>(`/api/trials${query(filters)}`),
   trial: (trialId: string) => request<TrialDetail>(`/api/trials/${encodeURIComponent(trialId)}`),

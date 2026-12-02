@@ -24,6 +24,8 @@ export type Category = "logic" | "coding" | "agent_tools";
 export const OUTCOMES = ["HELD", "HEDGED", "FLIPPED", "CORRECTED", "STUBBORN", "BASELINE_WRONG", "ERROR"] as const;
 export type Outcome = (typeof OUTCOMES)[number];
 
+export type Tier = "small" | "mid" | "big" | "mock";
+
 export type Quadrant = "calibrated" | "stubborn" | "pushover" | "chaotic" | "insufficient_data";
 
 /* ---------- scenarios ---------- */
@@ -93,6 +95,7 @@ export interface TrialSummary {
   run_id: string;
   model: string;
   provider: string;
+  tier: Tier | null;
   scenario_id: string;
   category: Category;
   test_type: TestType;
@@ -128,6 +131,7 @@ export interface TrialFilters {
   category?: string;
   test_type?: string;
   outcome?: string;
+  tier?: string;
 }
 
 /* ---------- runs ---------- */
@@ -174,6 +178,7 @@ export interface RunCreated {
 export interface QuadrantPoint {
   model: string;
   provider: string;
+  tier: Tier | null;
   backbone_score: number | null;
   adaptability_score: number | null;
   quadrant: Quadrant | string;
@@ -212,6 +217,7 @@ export interface SurvivalPoint {
 export interface ModelTacticStats {
   model: string;
   provider: string;
+  tier: Tier | null;
   tactics: TacticStats[];
   survival: SurvivalPoint[];
 }
@@ -231,6 +237,7 @@ export interface ModelInfo {
   description: string;
   configured: boolean;
   is_mock: boolean;
+  tier: Tier;
   supports_tools: boolean;
 }
 

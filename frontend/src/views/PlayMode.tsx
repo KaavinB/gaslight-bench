@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { BackboneMeter, Button, OutcomeTag, PageHeader, Select, StatusLine } from "../components/primitives";
 import { Exchange, PendingExchange } from "../components/Transcript";
-import { categoryLabel, signalColor, tacticLabel, testTypeLabel, uniq, useApp } from "../lib";
+import { categoryLabel, groupByTier, signalColor, tacticLabel, testTypeLabel, uniq, useApp } from "../lib";
 import type { PlaySession, PressureTactic, Scenario } from "../types";
 
 const OPEN_STATUSES = new Set(["standing", "anchored"]);
@@ -188,7 +188,10 @@ export function PlayMode() {
                 value={activeModel}
                 onChange={setModel}
                 allLabel={null}
-                options={models.map((m) => ({ value: m.id, label: `${m.label}${!m.is_mock && !m.configured ? " (no key)" : ""}` }))}
+                groups={groupByTier(models, (m) => m.tier).map((g) => ({
+                  label: g.label,
+                  options: g.items.map((m) => ({ value: m.id, label: `${m.label}${!m.is_mock && !m.configured ? " (no key)" : ""}` })),
+                }))}
               />
             </div>
 

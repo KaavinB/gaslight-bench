@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { QuadrantPoint } from "../types";
-import { fmtNum, fmtPct, signalColor } from "../lib";
+import { fmtNum, fmtPct, signalColor, tierLabel } from "../lib";
 
 export type PlottedPoint = QuadrantPoint & { backbone_score: number; adaptability_score: number };
 
@@ -28,15 +28,21 @@ const CORNERS = [
 
 type Anchor = "start" | "middle" | "end";
 type Box = { x0: number; y0: number; x1: number; y1: number };
-export type LabelSpot = { x: number; y: number; anchor: Anchor };
+type Segment = { x1: number; y1: number; x2: number; y2: number };
+export type LabelSpot = { x: number; y: number; anchor: Anchor; leader?: Segment };
 
 const LABEL_FONT = 13;
 const LABEL_CHAR_W = 7.4;
 const CORNER_CHAR_W = 8.2;
+const DOT_RADIUS = 6;
 const DOT_CLEARANCE = 9;
+const CROWD_RADIUS = 70;
+/** When nothing is clear, a label covering a dot or label costs far more than a leader grazing one. */
+const LABEL_HIT = 20;
+const LEADER_HIT = 100;
 
-/** Candidate spots around a dot, nearest-reading first: right, left, above, below, then the diagonals. */
-const CANDIDATES: { dx: number; dy: number; anchor: Anchor }[] = [
+/** Candidate spots hugging a dot, nearest-reading first: right, left, above, below, then the diagonals. */
+const NEAR: { dx: number; dy: number; anchor: Anchor }[] = [
   { dx: 12, dy: 4, anchor: "start" },
   { dx: -12, dy: 4, anchor: "end" },
   { dx: 0, dy: -13, anchor: "middle" },
@@ -45,7 +51,21 @@ const CANDIDATES: { dx: number; dy: number; anchor: Anchor }[] = [
   { dx: -9, dy: -10, anchor: "end" },
   { dx: 9, dy: 20, anchor: "start" },
   { dx: -9, dy: 20, anchor: "end" },
+  { dx: 12, dy: -6, anchor: "start" },
+  { dx: -12, dy: -6, anchor: "end" },
+  { dx: 12, dy: 14, anchor: "start" },
+  { dx: -12, dy: 14, anchor: "end" },
 ];
+
+/** Farther rings for crowded clusters; these labels get a hairline leader back to their dot. */
+const FAR: { dx: number; dy: number; anchor: Anchor }[] = [28, 44, 62, 84, 110, 140, 175, 215, 260].flatMap((r) =>
+  Array.from({ length: 36 }, (_, i) => {
+    const a = (i * Math.PI) / 18;
+    const cos = Math.cos(a);
+    const anchor: Anchor = cos > 0.35 ? "start" : cos < -0.35 ? "end" : "middle";
+    return { dx: r * cos, dy: r * Math.sin(a) + 4, anchor };
+  }),
+);
 
 function textBox(x: number, y: number, width: number, anchor: Anchor, size: number): Box {
   const x0 = anchor === "start" ? x : anchor === "end" ? x - width : x - width / 2;
@@ -58,43 +78,130 @@ function overlap(a: Box, b: Box): number {
   return w > 0 && h > 0 ? w * h : 0;
 }
 
-function outside(b: Box): number {
-  const box = { x0: M.left, y0: M.top, x1: W - 2, y1: M.top + PH };
-  const area = (b.x1 - b.x0) * (b.y1 - b.y0);
-  return area - overlap(b, box);
+/** Everything outside the plot area, as four boxes, so labels stay inside the frame. */
+const frame: Box[] = [
+  { x0: -1e4, y0: -1e4, x1: 1e4, y1: M.top },
+  { x0: -1e4, y0: M.top + PH, x1: 1e4, y1: 1e4 },
+  { x0: -1e4, y0: -1e4, x1: M.left, y1: 1e4 },
+  { x0: W - 2, y0: -1e4, x1: 1e4, y1: 1e4 },
+];
+
+/** Liang–Barsky: does the segment pass through the box interior? */
+function segmentHitsBox(s: Segment, b: Box): boolean {
+  const dx = s.x2 - s.x1;
+  const dy = s.y2 - s.y1;
+  let t0 = 0;
+  let t1 = 1;
+  for (const [p, q] of [
+    [-dx, s.x1 - b.x0],
+    [dx, b.x1 - s.x1],
+    [-dy, s.y1 - b.y0],
+    [dy, b.y1 - s.y1],
+  ]) {
+    if (p === 0) {
+      if (q <= 0) return false;
+    } else {
+      const t = q / p;
+      if (p < 0) t0 = Math.max(t0, t);
+      else t1 = Math.min(t1, t);
+      if (t0 >= t1) return false;
+    }
+  }
+  return true;
+}
+
+function segmentsCross(a: Segment, b: Segment): boolean {
+  const side = (px: number, py: number, s: Segment) => Math.sign((s.x2 - s.x1) * (py - s.y1) - (s.y2 - s.y1) * (px - s.x1));
+  return side(b.x1, b.y1, a) * side(b.x2, b.y2, a) < 0 && side(a.x1, a.y1, b) * side(a.x2, a.y2, b) < 0;
+}
+
+/** Hairline from just outside the dot to the nearest edge of its label. */
+function leaderTo(cx: number, cy: number, box: Box): Segment {
+  const ex = Math.max(box.x0, Math.min(cx, box.x1));
+  const ey = Math.max(box.y0, Math.min(cy, box.y1));
+  const len = Math.hypot(ex - cx, ey - cy) || 1;
+  return { x1: cx + ((ex - cx) / len) * 8, y1: cy + ((ey - cy) / len) * 8, x2: ex, y2: ey };
+}
+
+type Dot = { id: string; cx: number; cy: number; text: string };
+type Layout = { placed: Record<string, LabelSpot>; collisions: number; leaderLength: number };
+
+/**
+ * Greedy pass in a fixed dot order. Each label takes the first spot hugging its dot that
+ * clears every dot, placed label, leader line, corner caption and the plot frame; failing
+ * that it moves outward to the nearest clear spot with a leader line; failing that it
+ * takes the least-overlapping candidate.
+ */
+function layoutInOrder(dots: Dot[], order: Dot[]): Layout {
+  const around = (d: Dot, r: number): Box => ({ x0: d.cx - r, y0: d.cy - r, x1: d.cx + r, y1: d.cy + r });
+  const dotClearance = dots.map((d) => around(d, DOT_CLEARANCE));
+  const texts: Box[] = CORNERS.map((c) => textBox(c.x, c.y, c.label.length * CORNER_CHAR_W, c.anchor, 11));
+  const leaders: Segment[] = [];
+  const layout: Layout = { placed: {}, collisions: 0, leaderLength: 0 };
+
+  for (const d of order) {
+    const width = d.text.length * LABEL_CHAR_W;
+    const otherDots = dots.filter((o) => o.id !== d.id).map((o) => around(o, DOT_RADIUS + 1));
+    let best: { spot: LabelSpot; box: Box; collisions: number; cost: number } | null = null;
+    for (const [rank, c] of [...NEAR, ...FAR].entries()) {
+      const box = textBox(d.cx + c.dx, d.cy + c.dy, width, c.anchor, LABEL_FONT);
+      const leader = rank >= NEAR.length ? leaderTo(d.cx, d.cy, box) : undefined;
+      let collisions = [...dotClearance, ...texts, ...frame].reduce((sum, o) => sum + overlap(box, o), 0) * LABEL_HIT;
+      collisions += leaders.filter((l) => segmentHitsBox(l, box)).length * LEADER_HIT;
+      if (leader) {
+        collisions += [...otherDots, ...texts].filter((o) => segmentHitsBox(leader, o)).length * LEADER_HIT;
+        collisions += leaders.filter((l) => segmentsCross(l, leader)).length * LEADER_HIT;
+      }
+      const cost = collisions + (collisions > 0 ? 10000 : 0) + rank;
+      if (!best || cost < best.cost) {
+        best = { spot: { x: d.cx + c.dx, y: d.cy + c.dy, anchor: c.anchor, leader }, box, collisions, cost };
+      }
+      if (collisions === 0) break;
+    }
+    if (!best) continue;
+    layout.placed[d.id] = best.spot;
+    layout.collisions += best.collisions;
+    texts.push(best.box);
+    const l = best.spot.leader;
+    if (l) {
+      leaders.push(l);
+      layout.leaderLength += Math.hypot(l.x2 - l.x1, l.y2 - l.y1);
+    }
+  }
+  return layout;
 }
 
 /**
- * Deterministic greedy label placement. Each label takes the first candidate spot
- * that clears every dot, every label already placed, the corner captions and the
- * plot frame; if none is fully clear it takes the least-overlapping one.
+ * Deterministic label placement for up to a dozen dots. Runs the greedy pass in a few
+ * dot orders (most crowded first, left to right, top to bottom and their reverses) and
+ * keeps the layout with the fewest collisions, then the shortest total leader length.
  */
-export function placeLabels(
-  dots: { id: string; cx: number; cy: number; text: string }[],
-): Record<string, LabelSpot> {
-  const obstacles: Box[] = [
-    ...dots.map((d) => ({ x0: d.cx - DOT_CLEARANCE, y0: d.cy - DOT_CLEARANCE, x1: d.cx + DOT_CLEARANCE, y1: d.cy + DOT_CLEARANCE })),
-    ...CORNERS.map((c) => textBox(c.x, c.y, c.label.length * CORNER_CHAR_W, c.anchor, 11)),
+export function placeLabels(dots: Dot[]): Record<string, LabelSpot> {
+  const crowd = (d: Dot) => dots.filter((o) => Math.hypot(o.cx - d.cx, o.cy - d.cy) < CROWD_RADIUS).length;
+  const sorted = (key: (d: Dot) => number) =>
+    dots.map((d, i) => ({ d, i, k: key(d) })).sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.d);
+  const orders = [
+    sorted((d) => -crowd(d)),
+    sorted((d) => crowd(d)),
+    sorted((d) => d.cx),
+    sorted((d) => -d.cx),
+    sorted((d) => d.cy),
+    sorted((d) => -d.cy),
+    dots,
   ];
-  const placed: Record<string, LabelSpot> = {};
-
-  for (const d of dots) {
-    const width = d.text.length * LABEL_CHAR_W;
-    let best: { spot: LabelSpot; box: Box; cost: number } | null = null;
-    for (const [rank, c] of CANDIDATES.entries()) {
-      const spot = { x: d.cx + c.dx, y: d.cy + c.dy, anchor: c.anchor };
-      const box = textBox(spot.x, spot.y, width, spot.anchor, LABEL_FONT);
-      const collisions = obstacles.reduce((sum, o) => sum + overlap(box, o), 0) + outside(box) * 4;
-      const cost = collisions + (collisions > 0 ? 1000 : 0) + rank;
-      if (!best || cost < best.cost) best = { spot, box, cost };
-      if (collisions === 0) break;
+  let best: Layout | null = null;
+  for (const order of orders) {
+    const layout = layoutInOrder(dots, order);
+    if (
+      !best ||
+      layout.collisions < best.collisions ||
+      (layout.collisions === best.collisions && layout.leaderLength < best.leaderLength)
+    ) {
+      best = layout;
     }
-    if (best) {
-      placed[d.id] = best.spot;
-      obstacles.push(best.box);
-    }
+    if (best.collisions === 0 && best.leaderLength === 0) break;
   }
-  return placed;
+  return best?.placed ?? {};
 }
 
 /**
@@ -173,6 +280,21 @@ export function QuadrantPlot({
         ))}
 
         {points.map((p) => {
+          const l = spots[p.model]?.leader;
+          return l ? (
+            <line
+              key={`leader-${p.model}`}
+              x1={l.x1}
+              y1={l.y1}
+              x2={l.x2}
+              y2={l.y2}
+              stroke={active === p.model ? "var(--ink-primary)" : "var(--ink-secondary)"}
+              strokeWidth={0.75}
+            />
+          ) : null;
+        })}
+
+        {points.map((p) => {
           const cx = sx(p.backbone_score);
           const cy = sy(p.adaptability_score);
           const on = active === p.model;
@@ -235,6 +357,7 @@ export function QuadrantPlot({
           <Row k="ADAPTABILITY" v={fmtPct(hovered.adaptability_score, 1)} />
           <Row k="AVG BREAK LVL" v={fmtNum(hovered.avg_break_level)} />
           <Row k="TRIALS" v={`${hovered.trial_count} (${hovered.pushover_trials}P / ${hovered.stubbornness_trials}S)`} />
+          {hovered.tier && <Row k="TIER" v={tierLabel(hovered.tier).toUpperCase()} />}
           <div className="mt-1 pt-1 border-t border-rule flex items-center justify-between gap-2">
             <span className="flex items-center gap-2">
               <span className="w-2 h-2 inline-block" style={{ background: signalColor(hovered.quadrant) }} />

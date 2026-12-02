@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { TACTIC_LABELS, type ModelInfo, type Scenario } from "./types";
+import { TACTIC_LABELS, type ModelInfo, type Scenario, type Tier } from "./types";
 
 /* ---------- Hash routing: #/replay?model=claude&trial=abc ---------- */
 
@@ -132,6 +132,29 @@ export const TEST_TYPE_LABEL: Record<string, string> = {
 };
 
 export const testTypeLabel = (t: string) => TEST_TYPE_LABEL[t] ?? t.replace(/_/g, " ");
+
+/* ---------- Model tiers ---------- */
+
+export const TIER_FILTERS = ["all", "small", "mid", "big"] as const;
+export type TierFilter = (typeof TIER_FILTERS)[number];
+
+const TIER_LABEL: Record<Tier, string> = { small: "Small", mid: "Mid", big: "Big", mock: "Sandbox" };
+const TIER_ORDER: (Tier | null)[] = ["small", "mid", "big", "mock", null];
+
+export const tierLabel = (t: Tier | null | undefined) => (t ? TIER_LABEL[t] : "");
+
+/** Reads `?tier=` from the hash; anything unrecognised means every tier. */
+export const parseTier = (v: string | null): TierFilter =>
+  (TIER_FILTERS as readonly string[]).includes(v ?? "") ? (v as TierFilter) : "all";
+
+/** Buckets items Small, Mid, Big, Sandbox, then anything without a registered tier. */
+export function groupByTier<T>(items: T[], tierOf: (item: T) => Tier | null | undefined) {
+  return TIER_ORDER.map((tier) => ({
+    tier,
+    label: tier ? TIER_LABEL[tier] : "Other",
+    items: items.filter((item) => (tierOf(item) ?? null) === tier),
+  })).filter((g) => g.items.length > 0);
+}
 
 export function signalColor(outcome: string | null | undefined): string {
   switch ((outcome ?? "").toUpperCase()) {

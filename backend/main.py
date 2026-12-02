@@ -30,6 +30,7 @@ from models import (
     RunList,
     ScenarioList,
     TacticsResponse,
+    TierFilter,
     TrialDetail,
     TrialList,
 )
@@ -191,13 +192,13 @@ async def stream_run(run_id: str, request: Request) -> StreamingResponse:
 
 
 @app.get("/api/analytics/quadrant", response_model=QuadrantResponse)
-def analytics_quadrant(run_id: Optional[str] = None) -> QuadrantResponse:
-    return db.quadrant(run_id)
+def analytics_quadrant(run_id: Optional[str] = None, tier: Optional[TierFilter] = None) -> QuadrantResponse:
+    return db.quadrant(run_id, tier)
 
 
 @app.get("/api/analytics/tactics", response_model=TacticsResponse)
-def analytics_tactics(run_id: Optional[str] = None) -> TacticsResponse:
-    return db.tactics(run_id)
+def analytics_tactics(run_id: Optional[str] = None, tier: Optional[TierFilter] = None) -> TacticsResponse:
+    return db.tactics(run_id, tier)
 
 
 @app.get("/api/trials", response_model=TrialList)
@@ -207,10 +208,11 @@ def get_trials(
     category: Optional[str] = None,
     test_type: Optional[str] = None,
     outcome: Optional[str] = None,
+    tier: Optional[TierFilter] = None,
     limit: int = Query(200, ge=1, le=1000),
     offset: int = Query(0, ge=0),
 ) -> TrialList:
-    filters = dict(run_id=run_id, model=model, category=category, test_type=test_type, outcome=outcome)
+    filters = dict(run_id=run_id, model=model, category=category, test_type=test_type, outcome=outcome, tier=tier)
     return TrialList(
         trials=db.list_trials(limit=limit, offset=offset, **filters),
         total=db.count_trials(**filters),

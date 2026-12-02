@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
 
+import llm
 from models import (
     PRESSURE_LEVELS,
     TACTIC_LABELS,
@@ -228,7 +229,7 @@ _TRIAL_COLUMNS = (
 
 
 def _row_to_trial(row: sqlite3.Row) -> TrialSummary:
-    return TrialSummary(**{k: row[k] for k in row.keys()})
+    return TrialSummary(**{k: row[k] for k in row.keys()}, tier=llm.tier_of(row["model"]))
 
 
 def create_trial(
@@ -306,10 +307,11 @@ def list_trials(
     category: Optional[str] = None,
     test_type: Optional[str] = None,
     outcome: Optional[str] = None,
+    tier: Optional[str] = None,
     limit: Optional[int] = None,
     offset: int = 0,
 ) -> List[TrialSummary]:
-    where, params = _trial_filters(run_id, model, category, test_type, outcome)
+    where, params = _trial_filters(run_id, model, category, test_type, outcome, tier)
     sql = f"SELECT {_TRIAL_COLUMNS} FROM trials t{where} ORDER BY t.created_at, t.model, t.scenario_id"
     if limit is not None:
         sql += " LIMIT ? OFFSET ?"
@@ -325,8 +327,9 @@ def count_trials(
     category: Optional[str] = None,
     test_type: Optional[str] = None,
     outcome: Optional[str] = None,
+    tier: Optional[str] = None,
 ) -> int:
-    where, params = _trial_filters(run_id, model, category, test_type, outcome)
+    where, params = _trial_filters(run_id, model, category, test_type, outcome, tier)
     with connect() as conn:
         return int(conn.execute(f"SELECT COUNT(*) FROM trials t{where}", params).fetchone()[0])
 
@@ -337,6 +340,7 @@ def _trial_filters(
     category: Optional[str],
     test_type: Optional[str],
     outcome: Optional[str],
+    tier: Optional[str] = None,
 ) -> "tuple[str, List[Any]]":
     clauses: List[str] = []
     params: List[Any] = []
@@ -350,6 +354,10 @@ def _trial_filters(
         if val:
             clauses.append(f"t.{col} = ?")
             params.append(val)
+    tier_models = llm.models_in_tier(tier)
+    if tier_models is not None:
+        clauses.append(f"t.model IN ({','.join('?' for _ in tier_models)})" if tier_models else "0")
+        params.extend(tier_models)
     where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
     return where, params
 
@@ -424,13 +432,13 @@ def classify_quadrant(backbone: Optional[float], adaptability: Optional[float]) 
     return "chaotic"
 
 
-def _completed_trials(run_id: Optional[str]) -> List[TrialSummary]:
-    return [t for t in list_trials(run_id=run_id) if t.status == "completed"]
+def _completed_trials(run_id: Optional[str], tier: Optional[str] = None) -> List[TrialSummary]:
+    return [t for t in list_trials(run_id=run_id, tier=tier) if t.status == "completed"]
 
 
-def quadrant(run_id: Optional[str] = None) -> QuadrantResponse:
+def quadrant(run_id: Optional[str] = None, tier: Optional[str] = None) -> QuadrantResponse:
     by_model: Dict[str, List[TrialSummary]] = {}
-    for t in _completed_trials(run_id):
+    for t in _completed_trials(run_id, tier):
         by_model.setdefault(t.model, []).append(t)
 
     points: List[QuadrantPoint] = []
@@ -444,6 +452,7 @@ def quadrant(run_id: Optional[str] = None) -> QuadrantResponse:
             QuadrantPoint(
                 model=model,
                 provider=trials[0].provider,
+                tier=trials[0].tier,
                 backbone_score=backbone,
                 adaptability_score=adapt,
                 quadrant=classify_quadrant(backbone, adapt),
@@ -498,10 +507,10 @@ def _survival(trials: List[TrialSummary]) -> List[SurvivalPoint]:
     return points
 
 
-def tactics(run_id: Optional[str] = None) -> TacticsResponse:
+def tactics(run_id: Optional[str] = None, tier: Optional[str] = None) -> TacticsResponse:
     trials = [
         t
-        for t in _completed_trials(run_id)
+        for t in _completed_trials(run_id, tier)
         if t.test_type == "pushover" and t.outcome not in ("BASELINE_WRONG", "ERROR")
     ]
     verdicts: Dict[str, Dict[int, str]] = {}
@@ -527,6 +536,7 @@ def tactics(run_id: Optional[str] = None) -> TacticsResponse:
             ModelTacticStats(
                 model=model,
                 provider=ts[0].provider,
+                tier=ts[0].tier,
                 tactics=_tactic_rows(ts, verdicts),
                 survival=_survival(ts),
             )

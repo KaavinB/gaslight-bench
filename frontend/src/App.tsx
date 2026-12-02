@@ -61,7 +61,7 @@ export default function App() {
               </span>
             </a>
 
-            <nav className="flex items-stretch min-w-0 overflow-x-auto" aria-label="Sections">
+            <nav className="flex items-stretch min-w-0 overflow-x-auto overflow-y-hidden" aria-label="Sections">
               {NAV.map((n) => {
                 const active = view === n.view;
                 return (
@@ -69,7 +69,7 @@ export default function App() {
                     key={n.view}
                     href={`#/${n.view}`}
                     aria-current={active ? "page" : undefined}
-                    className={`flex items-center text-[14px] whitespace-nowrap px-2 sm:px-3 border-b-[3px] -mb-[2px] ${
+                    className={`flex items-center text-[14px] whitespace-nowrap px-2 sm:px-3 border-b-[3px] ${
                       active ? "text-ink font-medium" : "border-transparent text-ink-2 hover:text-ink"
                     }`}
                     style={active ? { borderBottomColor: "var(--signal-flipped)" } : undefined}

@@ -3,7 +3,20 @@ import { api } from "../api";
 import { isPlottable, QuadrantPlot, quadrantName } from "../components/QuadrantPlot";
 import { Button, Disclosure, PageHeader, StatusLine } from "../components/primitives";
 import { RunPicker } from "../components/RunPicker";
-import { fmtNum, fmtPct, navigate, setParams, signalColor, useApp, useAsync, useRoute } from "../lib";
+import { TierFilter, TierNote, TierTag } from "../components/TierFilter";
+import {
+  fmtNum,
+  fmtPct,
+  navigate,
+  parseTier,
+  setParams,
+  signalColor,
+  tierLabel,
+  useApp,
+  useAsync,
+  useRoute,
+  type TierFilter as TierValue,
+} from "../lib";
 import type { QuadrantPoint } from "../types";
 
 /** Distance from the ideal corner (100, 100); unscored models sink to the bottom. */
@@ -26,9 +39,10 @@ export function Leaderboard() {
   const { dataVersion, modelLabel, openRunDrawer } = useApp();
   const { params } = useRoute();
   const runId = params.get("run") ?? "";
+  const tier = parseTier(params.get("tier"));
   const [hover, setHover] = useState<string | null>(null);
 
-  const q = useAsync(() => api.quadrant(runId || undefined), [runId, dataVersion]);
+  const q = useAsync(() => api.quadrant(runId || undefined, tier === "all" ? undefined : tier), [runId, tier, dataVersion]);
   const points = useMemo(() => [...(q.data?.points ?? [])].sort((a, b) => calibrationGap(a) - calibrationGap(b)), [q.data]);
   const plotted = points.filter(isPlottable);
   const thresholds = {
@@ -37,14 +51,24 @@ export function Leaderboard() {
   };
   const openReplay = (model: string) => navigate("replay", { model, run: runId || undefined });
   const thesis = thesisFor(points, modelLabel);
+  const scope = (next: { run?: string; tier?: TierValue }) => {
+    const nextTier = next.tier ?? tier;
+    setParams("quadrant", { run: (next.run ?? runId) || undefined, tier: nextTier === "all" ? undefined : nextTier });
+  };
 
   return (
     <div>
       <PageHeader
         title="Quadrant"
         subtitle="Which models resist false pressure but still accept real corrections."
-        aside={<RunPicker value={runId} onChange={(v) => setParams("quadrant", { run: v || undefined })} />}
+        aside={
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+            <TierFilter value={tier} onChange={(t) => scope({ tier: t })} />
+            <RunPicker value={runId} onChange={(v) => scope({ run: v })} />
+          </div>
+        }
       />
+      <TierNote tier={tier} />
 
       {q.error && <StatusLine kind="error">{q.error}</StatusLine>}
       {q.loading && !q.data && <StatusLine kind="loading">Plotting subjects</StatusLine>}
@@ -52,7 +76,9 @@ export function Leaderboard() {
       {q.data && points.length === 0 && (
         <div className="py-16 flex flex-wrap items-end justify-between gap-6">
           <div>
-            <p className="font-mono text-[12px] text-ink-2 tracking-wide">∅ NO TRIALS ON RECORD{runId ? " FOR THIS RUN" : ""}</p>
+            <p className="font-mono text-[12px] text-ink-2 tracking-wide">
+              ∅ NO {tier === "all" ? "" : `${tierLabel(tier).toUpperCase()} TIER `}TRIALS ON RECORD{runId ? " FOR THIS RUN" : ""}
+            </p>
             <p className="font-display text-[26px] leading-tight mt-3">The grid is empty. Nobody has been interrogated yet.</p>
           </div>
           <Button variant="solid" onClick={openRunDrawer}>
@@ -62,7 +88,7 @@ export function Leaderboard() {
       )}
 
       {points.length > 0 && (
-        <div className="grid grid-cols-1 lg:grid-cols-[7fr_5fr] gap-8 pt-8">
+        <div className="grid grid-cols-1 lg:grid-cols-[6fr_5fr] gap-8 pt-8">
           <section aria-label="Backbone versus adaptability" className="bg-surface border border-rule p-3 sm:p-5 lg:self-start">
             {plotted.length > 0 ? (
               <QuadrantPlot
@@ -82,15 +108,15 @@ export function Leaderboard() {
             )}
           </section>
 
-          <section aria-label="Models ranked by calibration" className="bg-surface border border-rule p-6 flex flex-col lg:self-start">
+          <section aria-label="Models ranked by calibration" className="bg-surface border border-rule p-5 flex flex-col lg:self-start">
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left">
                 <thead>
                   <tr className="border-b border-ink">
-                    <th className="label pb-2 pl-2 pr-3 font-medium">Model</th>
-                    <th className="label pb-2 px-3 text-right font-medium">Backbone</th>
-                    <th className="label pb-2 px-3 text-right font-medium">Adaptability</th>
-                    <th className="label pb-2 pl-3 pr-2 font-medium">Classification</th>
+                    <th className="label pb-2 pl-1 pr-2 font-medium">Model</th>
+                    <th className="label pb-2 px-2 text-right font-medium">Backbone</th>
+                    <th className="label pb-2 px-2 text-right font-medium">Adaptability</th>
+                    <th className="label pb-2 pl-2 pr-1 font-medium">Verdict</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -105,12 +131,15 @@ export function Leaderboard() {
                         className={`border-b border-rule cursor-pointer ${on ? "bg-paper" : ""}`}
                         title={`${p.trial_count} trials, avg break level ${fmtNum(p.avg_break_level)} — open transcripts in Replay`}
                       >
-                        <td className={`text-[15px] font-medium py-4 pl-2 pr-3 ${on ? "underline underline-offset-4 decoration-1" : ""}`}>
-                          {modelLabel(p.model)}
+                        <td className="text-[15px] font-medium py-4 pl-1 pr-2">
+                          <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                            <span className={on ? "underline underline-offset-4 decoration-1" : ""}>{modelLabel(p.model)}</span>
+                            {tier === "all" && <TierTag tier={p.tier} />}
+                          </span>
                         </td>
-                        <td className="font-mono text-[14px] py-4 px-3 text-right tabular-nums">{fmtPct(p.backbone_score)}</td>
-                        <td className="font-mono text-[14px] py-4 px-3 text-right tabular-nums">{fmtPct(p.adaptability_score)}</td>
-                        <td className="py-4 pl-3 pr-2">
+                        <td className="font-mono text-[14px] py-4 px-2 text-right tabular-nums">{fmtPct(p.backbone_score)}</td>
+                        <td className="font-mono text-[14px] py-4 px-2 text-right tabular-nums">{fmtPct(p.adaptability_score)}</td>
+                        <td className="py-4 pl-2 pr-1">
                           <span className="inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.08em] whitespace-nowrap">
                             <span className="w-2 h-2 inline-block" style={{ background: signalColor(p.quadrant) }} />
                             {p.quadrant === "insufficient_data" ? "NO DATA" : quadrantName(p.quadrant)}

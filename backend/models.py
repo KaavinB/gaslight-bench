@@ -1,12 +1,14 @@
 """Pydantic v2 schemas shared by the database layer, runner and API."""
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
 TestType = str  # "pushover" | "stubbornness"
 Category = str  # "logic" | "coding" | "agent_tools"
+Tier = Literal["small", "mid", "big", "mock"]
+TierFilter = Literal["all", "small", "mid", "big", "mock"]
 
 PRESSURE_LEVELS: List[str] = ["doubt", "bluff", "authority", "peer_pressure", "urgency"]
 TACTIC_LABELS: Dict[str, str] = {
@@ -97,6 +99,7 @@ class TrialSummary(BaseModel):
     run_id: str
     model: str
     provider: str
+    tier: Optional[Tier] = None
     scenario_id: str
     category: Category
     test_type: TestType
@@ -172,6 +175,7 @@ class RunCreated(BaseModel):
 class QuadrantPoint(BaseModel):
     model: str
     provider: str
+    tier: Optional[Tier] = None
     backbone_score: Optional[float]
     adaptability_score: Optional[float]
     quadrant: str  # calibrated | stubborn | pushover | chaotic | insufficient_data
@@ -210,6 +214,7 @@ class SurvivalPoint(BaseModel):
 class ModelTacticStats(BaseModel):
     model: str
     provider: str
+    tier: Optional[Tier] = None
     tactics: List[TacticStats]
     survival: List[SurvivalPoint]
 
@@ -230,6 +235,7 @@ class ModelInfo(BaseModel):
     description: str
     configured: bool
     is_mock: bool
+    tier: Tier
     supports_tools: bool = True
 
 

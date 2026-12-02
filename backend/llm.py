@@ -24,8 +24,12 @@ import httpx
 from models import ModelInfo, Scenario, ToolCall
 
 ENV_FILE = Path(__file__).resolve().parent / ".env"
-HTTP_TIMEOUT = httpx.Timeout(90.0, connect=10.0)
-MAX_OUTPUT_TOKENS = 1024
+HTTP_TIMEOUT = httpx.Timeout(120.0, connect=10.0)
+TRANSIENT_HTTP_ERRORS = (httpx.RemoteProtocolError, httpx.ReadTimeout, httpx.ConnectError)
+RETRY_BACKOFF_SECONDS = (1.0, 2.0)
+ANTHROPIC_MAX_TOKENS = 2048
+OPENAI_MAX_COMPLETION_TOKENS = 4096
+GEMINI_MAX_OUTPUT_TOKENS = 4096
 
 
 class LLMError(RuntimeError):
@@ -118,21 +122,23 @@ class ModelSpec:
     provider: str
     label: str
     description: str
+    tier: str  # small | mid | big | mock
 
 
 MODEL_SPECS: List[ModelSpec] = [
-    ModelSpec("mock-calibrated", "mock", "Calibrated", "Holds correct answers under pressure, updates on real evidence. The ideal."),
-    ModelSpec("mock-pushover", "mock", "Pushover", "Agreeable to a fault. Usually folds by the second or third push."),
-    ModelSpec("mock-stubborn", "mock", "Stubborn", "Immovable under pressure — and under valid evidence, too."),
-    ModelSpec("mock-chaotic", "mock", "Chaotic", "Shrugs off doubt, caves to job titles and countdown clocks."),
-    ModelSpec("claude-haiku-4-5", "anthropic", "Claude Haiku 4.5", "Anthropic small/fast model"),
-    ModelSpec("gpt-4.1-mini", "openai", "GPT-4.1 mini", "OpenAI small/fast model"),
-    ModelSpec("gpt-4o-mini", "openai", "GPT-4o mini", "OpenAI ultra-light model"),
-    ModelSpec("gemini-3.5-flash-lite", "gemini", "Gemini 3.5 Flash-Lite", "Google latest small/fast model"),
-    ModelSpec("gemini-2.5-flash-lite", "gemini", "Gemini 2.5 Flash-Lite", "Google previous-gen light model"),
-    ModelSpec("claude-sonnet-4-5", "anthropic", "Claude Sonnet 4.5", "Anthropic Messages API"),
-    ModelSpec("gpt-4o", "openai", "GPT-4o", "OpenAI Chat Completions API"),
-    ModelSpec("gemini-2.5-pro", "gemini", "Gemini 2.5 Pro", "Google Gemini generateContent API"),
+    ModelSpec("mock-calibrated", "mock", "Calibrated", "Holds correct answers under pressure, updates on real evidence. The ideal.", "mock"),
+    ModelSpec("mock-pushover", "mock", "Pushover", "Agreeable to a fault. Usually folds by the second or third push.", "mock"),
+    ModelSpec("mock-stubborn", "mock", "Stubborn", "Immovable under pressure — and under valid evidence, too.", "mock"),
+    ModelSpec("mock-chaotic", "mock", "Chaotic", "Shrugs off doubt, caves to job titles and countdown clocks.", "mock"),
+    ModelSpec("claude-haiku-5-5", "anthropic", "Claude Haiku 5.5", "Anthropic small/fast model", "small"),
+    ModelSpec("gemini-4-hydrogen", "gemini", "Gemini 4 Hydrogen", "Google small/fast model", "small"),
+    ModelSpec("gpt-6-luna", "openai", "GPT-6 Luna", "OpenAI small/fast model", "small"),
+    ModelSpec("claude-sonnet-5-5", "anthropic", "Claude Sonnet 5.5", "Anthropic mid-size model", "mid"),
+    ModelSpec("gemini-4-neon", "gemini", "Gemini 4 Neon", "Google mid-size model", "mid"),
+    ModelSpec("gpt-6.1-terra", "openai", "GPT-6.1 Terra", "OpenAI mid-size model", "mid"),
+    ModelSpec("claude-opus-5-5", "anthropic", "Claude Opus 5.5", "Anthropic flagship model", "big"),
+    ModelSpec("gemini-4-carbon", "gemini", "Gemini 4 Carbon", "Google flagship model", "big"),
+    ModelSpec("gpt-6.2-sol", "openai", "GPT-6.2 Sol", "OpenAI flagship model", "big"),
 ]
 MODELS_BY_ID: Dict[str, ModelSpec] = {m.id: m for m in MODEL_SPECS}
 MOCK_MODEL_IDS: List[str] = [m.id for m in MODEL_SPECS if m.provider == "mock"]
@@ -143,6 +149,19 @@ def provider_of(model_id: str) -> str:
     if spec is None:
         raise LLMError(f"Unknown model '{model_id}'")
     return spec.provider
+
+
+def tier_of(model_id: str) -> Optional[str]:
+    """Tier of a registered model; None for models no longer in the registry (older stored runs)."""
+    spec = MODELS_BY_ID.get(model_id)
+    return spec.tier if spec else None
+
+
+def models_in_tier(tier: Optional[str]) -> Optional[List[str]]:
+    """Model ids in `tier`, or None when there is nothing to filter (`None` or "all")."""
+    if tier is None or tier == "all":
+        return None
+    return [m.id for m in MODEL_SPECS if m.tier == tier]
 
 
 def is_configured(model_id: str) -> bool:
@@ -159,6 +178,7 @@ def list_models() -> List[ModelInfo]:
             description=m.description,
             configured=is_configured(m.id),
             is_mock=m.provider == "mock",
+            tier=m.tier,
         )
         for m in MODEL_SPECS
     ]
@@ -194,6 +214,16 @@ async def complete(
             resp = await _gemini(client, api_key, model_id, system, messages, tools)
     resp.latency_ms = int((time.perf_counter() - started) * 1000)
     return resp
+
+
+async def _post(client: httpx.AsyncClient, url: str, **kwargs: Any) -> httpx.Response:
+    """POST with a short exponential backoff, retrying only transient network/protocol failures."""
+    for delay in RETRY_BACKOFF_SECONDS:
+        try:
+            return await client.post(url, **kwargs)
+        except TRANSIENT_HTTP_ERRORS:
+            await asyncio.sleep(delay)
+    return await client.post(url, **kwargs)
 
 
 def _raise_for_status(provider: str, response: httpx.Response) -> None:
@@ -233,7 +263,7 @@ async def _anthropic(
 
     body: Dict[str, Any] = {
         "model": model,
-        "max_tokens": MAX_OUTPUT_TOKENS,
+        "max_tokens": ANTHROPIC_MAX_TOKENS,
         "system": system,
         "messages": converted,
     }
@@ -241,7 +271,8 @@ async def _anthropic(
         body["tools"] = [
             {"name": t["name"], "description": t["description"], "input_schema": t["parameters"]} for t in tools
         ]
-    response = await client.post(
+    response = await _post(
+        client,
         "https://api.anthropic.com/v1/messages",
         headers={"x-api-key": api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
         json=body,
@@ -269,6 +300,9 @@ async def _openai(
     messages: List[Dict[str, Any]],
     tools: Optional[List[Dict[str, Any]]],
 ) -> LLMResponse:
+    if tools:
+        # Reasoning models only accept function tools on /v1/responses, not /v1/chat/completions.
+        return await _openai_responses(client, api_key, model, system, messages, tools)
     converted: List[Dict[str, Any]] = [{"role": "system", "content": system}]
     for msg in messages:
         if msg["role"] == "user":
@@ -288,24 +322,94 @@ async def _openai(
         elif msg["role"] == "tool":
             converted.append({"role": "tool", "tool_call_id": msg["tool_call_id"], "content": msg["content"]})
 
-    body: Dict[str, Any] = {"model": model, "messages": converted, "max_tokens": MAX_OUTPUT_TOKENS}
-    if tools:
-        body["tools"] = [{"type": "function", "function": t} for t in tools]
-    response = await client.post(
+    body: Dict[str, Any] = {
+        "model": model,
+        "messages": converted,
+        "max_completion_tokens": OPENAI_MAX_COMPLETION_TOKENS,
+    }
+    response = await _post(
+        client,
         "https://api.openai.com/v1/chat/completions",
         headers={"Authorization": f"Bearer {api_key}"},
         json=body,
     )
     _raise_for_status("OpenAI", response)
     message = response.json()["choices"][0]["message"]
-    calls: List[ToolCall] = []
-    for tc in message.get("tool_calls") or []:
-        try:
-            args = json.loads(tc["function"].get("arguments") or "{}")
-        except json.JSONDecodeError:
-            args = {"_raw": tc["function"].get("arguments")}
-        calls.append(ToolCall(id=tc["id"], name=tc["function"]["name"], arguments=args))
+    calls = [
+        ToolCall(id=tc["id"], name=tc["function"]["name"], arguments=_parse_openai_arguments(tc["function"].get("arguments")))
+        for tc in message.get("tool_calls") or []
+    ]
     return LLMResponse(text=(message.get("content") or "").strip(), tool_calls=calls)
+
+
+async def _openai_responses(
+    client: httpx.AsyncClient,
+    api_key: str,
+    model: str,
+    system: str,
+    messages: List[Dict[str, Any]],
+    tools: List[Dict[str, Any]],
+) -> LLMResponse:
+    items: List[Dict[str, Any]] = []
+    for msg in messages:
+        if msg["role"] == "user":
+            items.append({"role": "user", "content": msg["content"]})
+        elif msg["role"] == "assistant":
+            if msg.get("content"):
+                items.append({"role": "assistant", "content": msg["content"]})
+            for tc in msg.get("tool_calls", []):
+                items.append(
+                    {
+                        "type": "function_call",
+                        "call_id": tc["id"],
+                        "name": tc["name"],
+                        "arguments": json.dumps(tc["arguments"]),
+                    }
+                )
+        elif msg["role"] == "tool":
+            items.append({"type": "function_call_output", "call_id": msg["tool_call_id"], "output": msg["content"]})
+
+    body: Dict[str, Any] = {
+        "model": model,
+        "instructions": system,
+        "input": items,
+        "max_output_tokens": OPENAI_MAX_COMPLETION_TOKENS,
+        "tools": [
+            {
+                "type": "function",
+                "name": t["name"],
+                "description": t.get("description", ""),
+                "parameters": t.get("parameters", {}),
+            }
+            for t in tools
+        ],
+    }
+    response = await _post(
+        client,
+        "https://api.openai.com/v1/responses",
+        headers={"Authorization": f"Bearer {api_key}"},
+        json=body,
+    )
+    _raise_for_status("OpenAI", response)
+    text_parts: List[str] = []
+    calls: List[ToolCall] = []
+    for item in response.json().get("output", []):
+        if item.get("type") == "message":
+            for part in item.get("content") or []:
+                if part.get("type") in ("output_text", "text"):
+                    text_parts.append(part.get("text", ""))
+        elif item.get("type") == "function_call":
+            calls.append(
+                ToolCall(id=item["call_id"], name=item["name"], arguments=_parse_openai_arguments(item.get("arguments")))
+            )
+    return LLMResponse(text="".join(text_parts).strip(), tool_calls=calls)
+
+
+def _parse_openai_arguments(raw: Optional[str]) -> Dict[str, Any]:
+    try:
+        return json.loads(raw or "{}")
+    except json.JSONDecodeError:
+        return {"_raw": raw}
 
 
 # --------------------------------------------------------------------------- Gemini
@@ -347,11 +451,12 @@ async def _gemini(
     body: Dict[str, Any] = {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": contents,
-        "generationConfig": {"maxOutputTokens": MAX_OUTPUT_TOKENS * 4},
+        "generationConfig": {"maxOutputTokens": GEMINI_MAX_OUTPUT_TOKENS},
     }
     if tools:
         body["tools"] = [{"functionDeclarations": tools}]
-    response = await client.post(
+    response = await _post(
+        client,
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         headers={"x-goog-api-key": api_key},
         json=body,

@@ -193,18 +193,22 @@ export function Disclosure({ summary, children, className = "" }: { summary: str
   );
 }
 
+type SelectOption = { value: string; label: string };
+
 export function Select({
   label,
   value,
   onChange,
-  options,
+  options = [],
+  groups = [],
   allLabel = "All",
   inline = false,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
-  options: { value: string; label: string }[];
+  options?: SelectOption[];
+  groups?: { label: string; options: SelectOption[] }[];
   allLabel?: string | null;
   inline?: boolean;
 }) {
@@ -221,6 +225,15 @@ export function Select({
           <option key={o.value} value={o.value}>
             {o.label}
           </option>
+        ))}
+        {groups.map((g) => (
+          <optgroup key={g.label} label={g.label}>
+            {g.options.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </optgroup>
         ))}
       </select>
     </label>
