@@ -8,10 +8,6 @@ Test whether small AI models stick to the truth when you argue with them, or fol
   <img src="https://img.shields.io/badge/Python-3.9%2B-141311?style=flat-square" alt="Python 3.9+" />
   <img src="https://img.shields.io/badge/FastAPI-Backend-1D6B4F?style=flat-square" alt="FastAPI" />
   <img src="https://img.shields.io/badge/React_%2B_Vite-Frontend-1E4E79?style=flat-square" alt="React + Vite" />
-  <img src="https://img.shields.io/badge/Dataset-80_Live_Trials-C43724?style=flat-square" alt="80 Live Trials" />
-  <a href="https://github.com/KaavinB/gaslight-bench/actions/workflows/ci.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/KaavinB/gaslight-bench/ci.yml?style=flat-square&label=CI&color=1D6B4F" alt="CI Status" />
-  </a>
 </p>
 
 <br />
