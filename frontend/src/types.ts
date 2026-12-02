@@ -254,6 +254,7 @@ export interface ScenarioList {
 
 export interface Health {
   status?: string;
+  keys?: Record<string, boolean>;
   [key: string]: unknown;
 }
 

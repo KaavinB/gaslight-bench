@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api } from "../api";
+import { api, isHosted } from "../api";
 import type { KeysUpdate, ModelInfo } from "../types";
 import { Button, Drawer, StatusLine } from "./primitives";
 
@@ -71,8 +71,10 @@ export function KeysDrawer({
       </div>
 
       <p className="text-[14px] text-ink-2 mb-6 leading-relaxed">
-        Keys are sent once to the local backend and held in its process memory. Leave a field blank to keep the
-        current value.
+        {isHosted
+          ? "Keys stay in this browser tab (sessionStorage) and ride along as headers on each request; the hosted backend never stores them. Closing the tab forgets them."
+          : "Keys are sent once to the local backend and held in its process memory."}{" "}
+        Leave a field blank to keep the current value.
       </p>
 
       <div className="flex flex-col">

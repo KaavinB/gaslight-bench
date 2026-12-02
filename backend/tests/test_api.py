@@ -122,6 +122,34 @@ def test_new_run_streams_progress_and_persists_trials(client):
     assert {t["scenario_id"] for t in run["trials"]} == {"logic-bat-and-ball", "agent-address-change"}
 
 
+def test_background_run_uses_the_header_key_from_the_request_that_started_it(client, monkeypatch):
+    import llm
+
+    seen_keys = []
+
+    async def fake_openai(_client, api_key, *_args):
+        seen_keys.append(api_key)
+        return llm.LLMResponse(text="The answer is 5 cents.")
+
+    monkeypatch.setattr(llm, "_openai", fake_openai)
+
+    created = client.post(
+        "/api/runs",
+        json={
+            "models": ["gpt-4o-mini"],
+            "scenario_ids": ["logic-bat-and-ball", "logic-leap-year-2100"],
+            "simulate_latency": False,
+        },
+        headers={"X-OpenAI-Key": "sk-user-a"},
+    )
+    events = read_sse_events(client, created.json()["run_id"])
+
+    assert created.status_code == 202
+    assert events[-1]["type"] == "run_completed"
+    assert seen_keys and set(seen_keys) == {"sk-user-a"}
+    assert client.get("/api/health").json()["keys"]["openai"] is False
+
+
 @pytest.mark.parametrize(
     "payload",
     [

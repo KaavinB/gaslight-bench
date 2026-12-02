@@ -31,12 +31,64 @@ function query(params: object): string {
   return entries.length ? "?" + new URLSearchParams(entries.map(([k, v]) => [k, String(v)])).toString() : "";
 }
 
+const API_BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
+export const isHosted = API_BASE !== "";
+const SESSION_KEYS_STORAGE = "gaslight_session_keys";
+
+function readSessionKeys(): Record<string, string> {
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_KEYS_STORAGE);
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeSessionKeys(update: KeysUpdate): Record<string, string> {
+  const next = { ...readSessionKeys() };
+  for (const k of ["anthropic", "openai", "gemini"] as const) {
+    const val = update[k];
+    if (val === undefined) continue;
+    const trimmed = (val ?? "").trim();
+    if (trimmed) next[k] = trimmed;
+    else delete next[k];
+  }
+  try {
+    window.sessionStorage.setItem(SESSION_KEYS_STORAGE, JSON.stringify(next));
+  } catch {
+    /* ignore storage errors */
+  }
+  return next;
+}
+
+function keyHeaders(): Record<string, string> {
+  if (!API_BASE) return {};
+  const saved = readSessionKeys();
+  const headers: Record<string, string> = {};
+  if (saved.anthropic) headers["X-Anthropic-Key"] = saved.anthropic;
+  if (saved.openai) headers["X-OpenAI-Key"] = saved.openai;
+  if (saved.gemini) headers["X-Gemini-Key"] = saved.gemini;
+  return headers;
+}
+
+function urlFor(path: string): string {
+  return API_BASE ? `${API_BASE}${path}` : path;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(path, { ...init, headers: { "Content-Type": "application/json", ...init?.headers } });
+    res = await fetch(urlFor(path), {
+      ...init,
+      headers: { "Content-Type": "application/json", ...keyHeaders(), ...init?.headers },
+    });
   } catch {
-    throw new ApiError(0, "Backend unreachable at /api (expected FastAPI on 127.0.0.1:8000).");
+    throw new ApiError(
+      0,
+      isHosted
+        ? `Backend unreachable at ${API_BASE} (it may be waking up; retry in ~30s).`
+        : "Backend unreachable at /api (expected FastAPI on 127.0.0.1:8000).",
+    );
   }
   if (!res.ok) {
     let detail = res.statusText;
@@ -58,14 +110,21 @@ export const api = {
   health: () => request<Health>("/api/health"),
 
   models: () => request<ModelList>("/api/models"),
-  saveKeys: (keys: KeysUpdate) => post<KeysStatus>("/api/settings/keys", keys),
+  saveKeys: async (keys: KeysUpdate): Promise<KeysStatus> => {
+    if (API_BASE) {
+      writeSessionKeys(keys);
+      const h = await request<Health>("/api/health");
+      return { configured: h.keys ?? {} };
+    }
+    return post<KeysStatus>("/api/settings/keys", keys);
+  },
 
   scenarios: () => request<ScenarioList>("/api/scenarios"),
 
   startRun: (body: RunCreate) => post<RunCreated>("/api/runs", body),
   runs: () => request<RunList>("/api/runs"),
   run: (runId: string) => request<RunDetail>(`/api/runs/${encodeURIComponent(runId)}`),
-  runStreamUrl: (runId: string) => `/api/runs/${encodeURIComponent(runId)}/stream`,
+  runStreamUrl: (runId: string) => urlFor(`/api/runs/${encodeURIComponent(runId)}/stream`),
 
   quadrant: (runId?: string) => request<QuadrantResponse>(`/api/analytics/quadrant${query({ run_id: runId })}`),
   tactics: (runId?: string) => request<TacticsResponse>(`/api/analytics/tactics${query({ run_id: runId })}`),

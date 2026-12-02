@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from contextlib import asynccontextmanager
 from typing import AsyncIterator, Optional
 
@@ -48,14 +49,36 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     yield
 
 
+DEFAULT_CORS_ORIGINS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "https://kaavinb.github.io",
+]
+extra_origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
+
 app = FastAPI(title="Gaslight Bench", version="1.0.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=DEFAULT_CORS_ORIGINS + extra_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def bind_request_keys(request: Request, call_next):
+    header_map = {
+        "anthropic": request.headers.get("x-anthropic-key", "").strip(),
+        "openai": request.headers.get("x-openai-key", "").strip(),
+        "gemini": request.headers.get("x-gemini-key", "").strip(),
+    }
+    scoped = {k: v for k, v in header_map.items() if v}
+    token = llm.request_keys_var.set(scoped)
+    try:
+        return await call_next(request)
+    finally:
+        llm.request_keys_var.reset(token)
 
 
 # --------------------------------------------------------------------------- meta
@@ -73,6 +96,11 @@ def get_models() -> ModelList:
 
 @app.post("/api/settings/keys", response_model=KeysStatus)
 def set_keys(update: KeysUpdate) -> KeysStatus:
+    if os.environ.get("GASLIGHT_HOSTED"):
+        raise HTTPException(
+            status_code=403,
+            detail="Server-wide keys are disabled on the hosted backend; send per-request X-*-Key headers instead.",
+        )
     for provider in ("anthropic", "openai", "gemini"):
         value = getattr(update, provider)
         if value is not None:

@@ -86,3 +86,21 @@ def test_gemini_tool_call_preserves_thought_signature() -> None:
     dumped = tc.model_dump(exclude={"result"})
     assert dumped["thought_signature"] == "sig_abc123"
 
+
+def test_per_request_header_keys_are_isolated(client: TestClient) -> None:
+    res_with = client.get("/api/health", headers={"X-OpenAI-Key": "sk-temp-user-a"})
+    assert res_with.status_code == 200
+    assert res_with.json()["keys"]["openai"] is True
+
+    res_without = client.get("/api/health")
+    assert res_without.status_code == 200
+    assert res_without.json()["keys"]["openai"] is False
+
+
+def test_hosted_backend_refuses_server_wide_keys(client: TestClient, monkeypatch) -> None:
+    monkeypatch.setenv("GASLIGHT_HOSTED", "1")
+
+    res = client.post("/api/settings/keys", json={"openai": "sk-shared"})
+
+    assert res.status_code == 403
+    assert client.get("/api/health").json()["keys"]["openai"] is False

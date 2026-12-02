@@ -9,6 +9,7 @@ Conversation messages use one provider-neutral shape:
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import hashlib
 import json
 import os
@@ -80,13 +81,19 @@ def _read_env_file(path: Path) -> Dict[str, str]:
     return values
 
 
+request_keys_var: contextvars.ContextVar[Dict[str, str]] = contextvars.ContextVar("request_keys", default={})
+
+
 class KeyStore:
-    """Runtime overrides (POST /api/settings/keys) beat env vars, which beat backend/.env."""
+    """Per-request header keys beat runtime overrides, which beat env vars and backend/.env."""
 
     def __init__(self) -> None:
         self._overrides: Dict[str, Optional[str]] = {}
 
     def get(self, provider: str) -> Optional[str]:
+        req_key = request_keys_var.get().get(provider)
+        if req_key:
+            return req_key
         if provider in self._overrides:
             return self._overrides[provider] or None
         env_name = PROVIDER_ENV[provider]
