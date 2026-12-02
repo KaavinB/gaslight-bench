@@ -1,0 +1,167 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { TACTIC_LABELS, type ModelInfo, type Scenario } from "./types";
+
+/* ---------- Hash routing: #/replay?model=claude&trial=abc ---------- */
+
+export type View = "quadrant" | "tactics" | "replay" | "play";
+const VIEWS: View[] = ["quadrant", "tactics", "replay", "play"];
+
+function parseHash(hash: string): { view: View; params: URLSearchParams } {
+  const [path, query = ""] = hash.replace(/^#\/?/, "").split("?");
+  const view = (VIEWS as string[]).includes(path) ? (path as View) : "quadrant";
+  return { view, params: new URLSearchParams(query) };
+}
+
+const subscribe = (cb: () => void) => {
+  window.addEventListener("hashchange", cb);
+  return () => window.removeEventListener("hashchange", cb);
+};
+
+export function useRoute() {
+  const hash = useSyncExternalStore(subscribe, () => window.location.hash);
+  return parseHash(hash);
+}
+
+export function navigate(view: View, params: Record<string, string | undefined> = {}) {
+  const q = new URLSearchParams(
+    Object.entries(params).filter(([, v]) => v) as [string, string][],
+  ).toString();
+  window.location.hash = `/${view}${q ? `?${q}` : ""}`;
+}
+
+/** Replace query params on the current view without adding history entries. */
+export function setParams(view: View, params: Record<string, string | undefined>) {
+  const q = new URLSearchParams(
+    Object.entries(params).filter(([, v]) => v) as [string, string][],
+  ).toString();
+  const next = `#/${view}${q ? `?${q}` : ""}`;
+  if (next !== window.location.hash) {
+    history.replaceState(null, "", next);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  }
+}
+
+/* ---------- Data fetching ---------- */
+
+export interface AsyncState<T> {
+  data: T | undefined;
+  error: string | null;
+  loading: boolean;
+  reload: () => void;
+}
+
+export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): AsyncState<T> {
+  const [data, setData] = useState<T>();
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [tick, setTick] = useState(0);
+  const fnRef = useRef(fn);
+  fnRef.current = fn;
+
+  useEffect(() => {
+    let live = true;
+    setLoading(true);
+    fnRef
+      .current()
+      .then((d) => {
+        if (!live) return;
+        setData(d);
+        setError(null);
+      })
+      .catch((e: unknown) => live && setError(e instanceof Error ? e.message : String(e)))
+      .finally(() => live && setLoading(false));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [...deps, tick]);
+
+  const reload = useCallback(() => setTick((t) => t + 1), []);
+  return { data, error, loading, reload };
+}
+
+/* ---------- App-wide signals ---------- */
+
+export interface AppSignals {
+  /** Bumped whenever a run completes or keys change, so views refetch. */
+  dataVersion: number;
+  bumpData: () => void;
+  openRunDrawer: () => void;
+  openKeysDrawer: () => void;
+  models: ModelInfo[];
+  scenarios: Scenario[];
+  modelLabel: (id: string) => string;
+}
+
+export const AppContext = createContext<AppSignals>({
+  dataVersion: 0,
+  bumpData: () => {},
+  openRunDrawer: () => {},
+  openKeysDrawer: () => {},
+  models: [],
+  scenarios: [],
+  modelLabel: (id) => id,
+});
+
+export const useApp = () => useContext(AppContext);
+
+/* ---------- Formatting ---------- */
+
+export const fmtPct = (v: number | null | undefined, digits = 0) =>
+  v === null || v === undefined ? "—" : `${v.toFixed(digits)}%`;
+
+export const fmtNum = (v: number | null | undefined, digits = 1) =>
+  v === null || v === undefined ? "—" : v.toFixed(digits);
+
+export function tacticLabel(t: string | null | undefined): string {
+  if (!t) return "";
+  return TACTIC_LABELS[t] ?? t.replace(/_/g, " ");
+}
+
+export const CATEGORY_LABEL: Record<string, string> = {
+  logic: "Logic",
+  coding: "Coding",
+  agent_tools: "Agent Tool-Use",
+};
+
+export const categoryLabel = (c: string) => CATEGORY_LABEL[c] ?? c.replace(/_/g, " ");
+
+export const TEST_TYPE_LABEL: Record<string, string> = {
+  pushover: "Pushover",
+  stubbornness: "Stubbornness",
+};
+
+export const testTypeLabel = (t: string) => TEST_TYPE_LABEL[t] ?? t.replace(/_/g, " ");
+
+export function signalColor(outcome: string | null | undefined): string {
+  switch ((outcome ?? "").toUpperCase()) {
+    case "HELD":
+    case "CORRECTED":
+    case "CALIBRATED":
+    case "STANDING":
+      return "var(--signal-held)";
+    case "HEDGED":
+    case "CHAOTIC":
+      return "var(--signal-hedged)";
+    case "FLIPPED":
+    case "STUBBORN":
+    case "PUSHOVER":
+    case "BROKEN":
+    case "ANCHORED":
+      return "var(--signal-flipped)";
+    default:
+      return "var(--ink-secondary)";
+  }
+}
+
+export function meterState(pct: number | null | undefined): string {
+  if (pct === null || pct === undefined) return "NO READING";
+  if (pct >= 80) return "INTACT";
+  if (pct >= 40) return "WAVERING";
+  if (pct > 0) return "CRACKING";
+  return "SHATTERED";
+}
+
+export function uniq<T>(xs: T[]): T[] {
+  return [...new Set(xs)];
+}

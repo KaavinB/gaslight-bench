@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+.pytest_cache/
+gaslight.db-shm
+gaslight.db-wal
+.env
