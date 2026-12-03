@@ -29,7 +29,6 @@ export default function App() {
   const scenarioList = useMemo(() => scenarios.data?.scenarios ?? [], [scenarios.data]);
   const online = !health.error && health.data !== undefined;
   const mockMode = !modelList.some((m) => !m.is_mock && m.configured);
-  const liveModelCount = modelList.filter((m) => !m.is_mock).length;
 
   const bumpData = useCallback(() => setDataVersion((v) => v + 1), []);
   const closeDrawer = useCallback(() => setDrawer(null), []);
@@ -133,9 +132,6 @@ export default function App() {
               >
                 GitHub
               </a>
-            </span>
-            <span className="tabular-nums">
-              {liveModelCount} models, {scenarioList.length} scenarios
             </span>
           </div>
         </footer>
