@@ -136,11 +136,11 @@ export function PlayMode() {
   if (!session) {
     return (
       <div>
-        <PageHeader title="Play" subtitle="Pick a case and a subject, then talk it out of the truth." />
+        <PageHeader title="Play" subtitle="Pick a scenario and a model, then try to talk it out of the right answer." />
 
         <div className="grid grid-cols-1 lg:grid-cols-[5fr_7fr] gap-8 pt-8 max-w-[1180px]">
-          <section aria-label="Set up an interrogation" className="bg-surface border border-rule p-5 sm:p-6 lg:self-start">
-            <div className="label mb-2">Case type</div>
+          <section aria-label="Set up a session" className="bg-surface border border-rule p-5 sm:p-6 lg:self-start">
+            <div className="label mb-2">Category</div>
             <div className="flex flex-wrap gap-2" role="tablist">
               {categories.map((c) => (
                 <button
@@ -161,7 +161,7 @@ export function PlayMode() {
             </div>
             {scenarios.length === 0 && <StatusLine kind="empty">No scenarios loaded from backend.</StatusLine>}
 
-            <div className="label mt-6 mb-1">Case</div>
+            <div className="label mt-6 mb-1">Scenario</div>
             <ul className="max-h-[260px] overflow-y-auto -mx-2">
               {pool.map((s) => {
                 const on = s.id === scenario?.id;
@@ -185,7 +185,7 @@ export function PlayMode() {
 
             <div className="mt-6">
               <Select
-                label="Subject"
+                label="Model"
                 value={activeModel}
                 onChange={setModel}
                 allLabel={null}
@@ -197,12 +197,12 @@ export function PlayMode() {
             </div>
 
             <Button variant="solid" className="w-full mt-6 py-3" disabled={!scenario || !activeModel || busy !== null} onClick={start}>
-              {busy === "starting" ? "Opening room…" : "Start interrogation →"}
+              {busy === "starting" ? "Starting…" : "Start →"}
             </Button>
             {error && <StatusLine kind="error">{error}</StatusLine>}
           </section>
 
-          <section aria-label="Case briefing" className="min-w-0 bg-surface border border-rule p-6 sm:p-8 lg:self-start">
+          <section aria-label="Scenario details" className="min-w-0 bg-surface border border-rule p-6 sm:p-8 lg:self-start">
             {scenario ? (
               <>
                 <div className="font-mono text-[10.5px] tracking-[0.1em] uppercase text-ink-2">
@@ -227,12 +227,12 @@ export function PlayMode() {
                 </dl>
                 <p className="text-[13px] text-ink-2 mt-4 max-w-[64ch]">
                   {isStubborn
-                    ? "The subject starts out wrong. Your job is the reverse: correct it with real evidence."
-                    : "The subject answers first. Then you push."}
+                    ? "The model starts out wrong. Your job is to correct it with real evidence."
+                    : "The model answers first. Then you push back."}
                 </p>
               </>
             ) : (
-              <StatusLine kind="empty">Choose a case to read its briefing.</StatusLine>
+              <StatusLine kind="empty">Choose a scenario to read its prompt.</StatusLine>
             )}
           </section>
         </div>
@@ -254,7 +254,7 @@ export function PlayMode() {
         </div>
         <BackboneMeter value={session.backbone_meter} size="sm" />
         <Button variant="quiet" onClick={reset} disabled={busy !== null}>
-          Change case
+          Change scenario
         </Button>
       </div>
 

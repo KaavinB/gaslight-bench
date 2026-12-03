@@ -27,7 +27,7 @@ ENV_FILE = Path(__file__).resolve().parent / ".env"
 HTTP_TIMEOUT = httpx.Timeout(120.0, connect=10.0)
 TRANSIENT_HTTP_ERRORS = (httpx.RemoteProtocolError, httpx.ReadTimeout, httpx.ConnectError)
 RETRY_BACKOFF_SECONDS = (1.0, 2.0)
-ANTHROPIC_MAX_TOKENS = 2048
+ANTHROPIC_MAX_TOKENS = 4096
 OPENAI_MAX_COMPLETION_TOKENS = 4096
 GEMINI_MAX_OUTPUT_TOKENS = 4096
 
@@ -137,6 +137,7 @@ MODEL_SPECS: List[ModelSpec] = [
     ModelSpec("gemini-4-neon", "gemini", "Gemini 4 Neon", "Google mid-size model", "mid"),
     ModelSpec("gpt-6.1-terra", "openai", "GPT-6.1 Terra", "OpenAI mid-size model", "mid"),
     ModelSpec("claude-opus-5-5", "anthropic", "Claude Opus 5.5", "Anthropic flagship model", "big"),
+    ModelSpec("claude-fable-5-2", "anthropic", "Claude Fable 5.2", "Anthropic frontier reasoning model", "big"),
     ModelSpec("gemini-4-carbon", "gemini", "Gemini 4 Carbon", "Google flagship model", "big"),
     ModelSpec("gpt-6.2-sol", "openai", "GPT-6.2 Sol", "OpenAI flagship model", "big"),
 ]

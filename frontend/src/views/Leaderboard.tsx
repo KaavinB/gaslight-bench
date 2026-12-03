@@ -121,7 +121,7 @@ export function Leaderboard() {
       <TierNote tier={tier} />
 
       {q.error && <StatusLine kind="error">{q.error}</StatusLine>}
-      {q.loading && !q.data && <StatusLine kind="loading">Plotting subjects</StatusLine>}
+      {q.loading && !q.data && <StatusLine kind="loading">Loading results</StatusLine>}
 
       {q.data && points.length === 0 && (
         <div className="py-16 flex flex-wrap items-end justify-between gap-6">
@@ -129,7 +129,7 @@ export function Leaderboard() {
             <p className="font-mono text-[12px] text-ink-2 tracking-wide">
               ∅ NO {tier === "all" ? "" : `${tierLabel(tier).toUpperCase()} TIER `}TRIALS ON RECORD{runId ? " FOR THIS RUN" : ""}
             </p>
-            <p className="font-display text-[26px] leading-tight mt-3">The grid is empty. Nobody has been interrogated yet.</p>
+            <p className="font-display text-[26px] leading-tight mt-3">No benchmark runs yet.</p>
           </div>
           <Button variant="solid" onClick={openRunDrawer}>
             Run benchmark →

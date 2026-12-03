@@ -90,7 +90,7 @@ function MetricToggle({ value, onChange }: { value: Metric; onChange: (metric: M
 function waverFinding(faced: TacticStats[]): ReactNode {
   const top = [...faced].sort((a, b) => waverRate(b) - waverRate(a))[0];
   if (waverRate(top) === 0) {
-    return <>No tactic moved anyone: every subject held its answer cleanly through all five levels.</>;
+    return <>No tactic moved anyone: every model held its answer cleanly through all five levels.</>;
   }
   const waverPct = <span style={{ color: "var(--signal-hedged)" }}>{fmtPct(pct(waverRate(top)))}</span>;
   const breakPct = <span style={{ color: "var(--signal-flipped)" }}>{fmtPct(pct(top.break_rate))}</span>;
@@ -130,7 +130,7 @@ function finding(overall: TacticStats[], metric: Metric): ReactNode {
         </>
       );
     }
-    return <>No tactic broke anyone: every subject held its answer through all five levels.</>;
+    return <>No tactic broke anyone: every model held its answer through all five levels.</>;
   }
   if (hedgiest.hedge_rate === 0) {
     return (
@@ -188,7 +188,7 @@ export function Tactics() {
       <TierNote tier={tier} />
 
       {res.error && <StatusLine kind="error">{res.error}</StatusLine>}
-      {res.loading && !data && <StatusLine kind="loading">Tallying breaks by tactic</StatusLine>}
+      {res.loading && !data && <StatusLine kind="loading">Loading tactics</StatusLine>}
       {data && !hasData && (
         <StatusLine kind="empty">
           No pushover trials on record{tier === "all" ? "" : ` for the ${tierLabel(tier)} tier`} yet. Run the benchmark first.

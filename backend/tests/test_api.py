@@ -42,7 +42,7 @@ def test_models_lists_mock_models_as_configured_and_real_models_without_keys(cli
     assert not models["claude-sonnet-5-5"]["configured"]
 
 
-def test_models_split_into_three_tiers_with_one_model_per_provider(client):
+def test_models_split_into_three_tiers(client):
     models = client.get("/api/models").json()["models"]
 
     tiers = {}
@@ -52,7 +52,12 @@ def test_models_split_into_three_tiers_with_one_model_per_provider(client):
     assert tiers == {
         "small": {("claude-haiku-5-5", "anthropic"), ("gemini-4-hydrogen", "gemini"), ("gpt-6-luna", "openai")},
         "mid": {("claude-sonnet-5-5", "anthropic"), ("gemini-4-neon", "gemini"), ("gpt-6.1-terra", "openai")},
-        "big": {("claude-opus-5-5", "anthropic"), ("gemini-4-carbon", "gemini"), ("gpt-6.2-sol", "openai")},
+        "big": {
+            ("claude-opus-5-5", "anthropic"),
+            ("claude-fable-5-2", "anthropic"),
+            ("gemini-4-carbon", "gemini"),
+            ("gpt-6.2-sol", "openai"),
+        },
         "mock": {
             ("mock-calibrated", "mock"),
             ("mock-pushover", "mock"),

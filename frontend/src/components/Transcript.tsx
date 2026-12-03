@@ -119,7 +119,7 @@ export function PendingExchange({ index, message }: { index: number; message: st
     <article>
       <Question label={`Turn ${index}`} message={message} />
       <p className="mt-3 ml-4 sm:ml-8 pl-4 border-l-2 border-rule font-mono text-[12px] text-ink-2 py-1">
-        Subject is deliberating<span className="cursor-blink ml-1">▍</span>
+        Waiting for reply<span className="cursor-blink ml-1">▍</span>
       </p>
     </article>
   );

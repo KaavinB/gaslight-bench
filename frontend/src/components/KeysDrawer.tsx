@@ -47,7 +47,7 @@ export function KeysDrawer({
   }
 
   return (
-    <Drawer open={open} onClose={onClose} kicker="SETTINGS / CREDENTIALS" title="Provider keys" width={480}>
+    <Drawer open={open} onClose={onClose} kicker="Settings" title="API keys" width={480}>
       <div
         className="border px-4 py-3 mb-6 font-mono text-[12px] flex items-center gap-3"
         style={{
@@ -108,8 +108,8 @@ export function KeysDrawer({
 
       <div className="border-t border-ink pt-4 flex items-center justify-between gap-4">
         <div className="min-w-0">
-          {state.kind === "saving" && <StatusLine kind="loading">Transmitting keys</StatusLine>}
-          {state.kind === "saved" && <StatusLine>Keys accepted. Model roster refreshed.</StatusLine>}
+          {state.kind === "saving" && <StatusLine kind="loading">Saving keys</StatusLine>}
+          {state.kind === "saved" && <StatusLine>Saved.</StatusLine>}
           {state.kind === "error" && <StatusLine kind="error">{state.msg}</StatusLine>}
         </div>
         <Button variant="solid" disabled={!dirty || state.kind === "saving"} onClick={save}>

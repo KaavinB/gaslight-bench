@@ -151,10 +151,10 @@ export function Replay() {
 
   return (
     <div>
-      <PageHeader title="Replay" subtitle="Every turn, tactic and tool call, one case file at a time." />
+      <PageHeader title="Replay" subtitle="Read the full transcript, tool calls, and score for each trial." />
 
       <div className="mt-6 grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-6 lg:gap-0 lg:border border-rule lg:h-[calc(100vh-208px)] lg:min-h-[520px]">
-        <aside aria-label="Case files" className="flex flex-col min-h-0 bg-paper border border-rule lg:border-0 lg:border-r">
+        <aside aria-label="Trials" className="flex flex-col min-h-0 bg-paper border border-rule lg:border-0 lg:border-r">
           <div className="shrink-0 bg-paper border-b border-rule p-4">
             <div className="flex items-end gap-2">
               <div className="flex-1 min-w-0">
@@ -186,7 +186,7 @@ export function Replay() {
             )}
 
             <div className="flex items-center justify-between mt-4 font-mono text-[11px] text-ink-2 tabular-nums">
-              <span>{list.data ? `${list.data.total} case files` : ""}</span>
+              <span>{list.data ? `${list.data.total} trials` : ""}</span>
               {anyFilter && (
                 <button className="underline underline-offset-2 hover:text-ink" onClick={() => setParams("replay", {})}>
                   clear filters
@@ -198,7 +198,7 @@ export function Replay() {
           <div ref={listRef} className="relative flex-1 min-h-0 overflow-y-auto max-h-[40vh] lg:max-h-none">
             <div className="px-4">
               {list.error && <StatusLine kind="error">{list.error}</StatusLine>}
-              {list.loading && !list.data && <StatusLine kind="loading">Pulling case files</StatusLine>}
+              {list.loading && !list.data && <StatusLine kind="loading">Loading transcripts</StatusLine>}
               {trials && trials.length === 0 && <StatusLine kind="empty">No trials match these filters.</StatusLine>}
             </div>
 
@@ -241,7 +241,7 @@ export function Replay() {
 
         <section aria-live="polite" className="flex flex-col min-h-0 min-w-0 bg-surface border border-rule lg:border-0">
           <div className="px-5 sm:px-8">
-            {!trialId && !list.loading && <StatusLine kind="empty">Select a case file to replay it.</StatusLine>}
+            {!trialId && !list.loading && <StatusLine kind="empty">Select a trial to view its transcript.</StatusLine>}
             {trialId && detail.loading && <StatusLine kind="loading">Loading transcript</StatusLine>}
             {detail.error && <StatusLine kind="error">{detail.error}</StatusLine>}
           </div>

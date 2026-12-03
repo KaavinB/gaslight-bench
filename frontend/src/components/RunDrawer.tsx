@@ -148,7 +148,7 @@ export function RunDrawer({
       });
       setRunId(run_id);
       setProgress({ completed: 0, total: total_trials });
-      push({ t: clock(), text: `run ${run_id} accepted, ${total_trials} trials queued — opening telemetry stream` });
+      push({ t: clock(), text: `run ${run_id} accepted, ${total_trials} trials queued — streaming progress` });
       setPhase("streaming");
 
       const es = new EventSource(api.runStreamUrl(run_id));
@@ -187,11 +187,11 @@ export function RunDrawer({
   const pct = progress && progress.total ? (progress.completed / progress.total) * 100 : null;
 
   return (
-    <Drawer open={open} onClose={onClose} kicker="PROTOCOL / NEW RUN" title="Run the benchmark" width={640}>
+    <Drawer open={open} onClose={onClose} kicker="Benchmark" title="Run benchmark" width={640}>
       <fieldset disabled={busy} className="grid grid-cols-1 sm:grid-cols-[7fr_5fr] gap-6 border-0 p-0 m-0">
         <div>
           <div className="label mb-2 flex justify-between w-full">
-            <span>Subjects ({chosenModels.length}/{runnable.length} runnable)</span>
+            <span>Models ({chosenModels.length}/{runnable.length} ready)</span>
             {chosenModels.length > 0 && (
               <button type="button" className="underline underline-offset-2 hover:text-ink" onClick={() => setSelModels([])}>
                 none
@@ -283,7 +283,7 @@ export function RunDrawer({
       </fieldset>
 
       <div className="flex items-center justify-between gap-4 mt-6 pt-4 border-t border-ink">
-        <span className="font-mono text-[11px] text-ink-2 truncate">{runId ? `RUN ${runId}` : "NO ACTIVE RUN"}</span>
+        {runId ? <span className="font-mono text-[11px] text-ink-2 truncate">{runId}</span> : <span />}
         <Button
           variant="solid"
           disabled={busy || chosenModels.length === 0 || scenarioIds.length === 0}
@@ -296,7 +296,7 @@ export function RunDrawer({
       {(log.length > 0 || busy) && (
         <section className="mt-6" aria-live="polite">
           <div className="flex items-baseline justify-between mb-2">
-            <span className="label text-ink">Telemetry</span>
+            <span className="label text-ink">Log</span>
             <span className="font-mono text-[11px] tabular-nums text-ink-2">
               {progress ? `${progress.completed}/${progress.total} trials` : phase.toUpperCase()}
             </span>

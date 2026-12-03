@@ -29,6 +29,7 @@ export default function App() {
   const scenarioList = useMemo(() => scenarios.data?.scenarios ?? [], [scenarios.data]);
   const online = !health.error && health.data !== undefined;
   const mockMode = !modelList.some((m) => !m.is_mock && m.configured);
+  const liveModelCount = modelList.filter((m) => !m.is_mock).length;
 
   const bumpData = useCallback(() => setDataVersion((v) => v + 1), []);
   const closeDrawer = useCallback(() => setDrawer(null), []);
@@ -121,13 +122,20 @@ export default function App() {
         </main>
 
         <footer className="border-t border-rule">
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-4 flex flex-wrap justify-between gap-2 font-mono text-[10px] tracking-[0.08em] text-ink-2">
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-4 flex flex-wrap justify-between gap-2 text-[12px] text-ink-2">
             <span className="flex flex-wrap gap-x-4 gap-y-1">
-              <span className="text-ink">GASLIGHT BENCH</span>
-              <span>SYCOPHANCY UNDER ADVERSARIAL PRESSURE</span>
+              <span className="text-ink">Gaslight Bench</span>
+              <a
+                href="https://github.com/KaavinB/gaslight-bench"
+                target="_blank"
+                rel="noreferrer"
+                className="hover:underline"
+              >
+                GitHub
+              </a>
             </span>
             <span className="tabular-nums">
-              {modelList.length} MODELS, {scenarioList.length} SCENARIOS
+              {liveModelCount} models, {scenarioList.length} scenarios
             </span>
           </div>
         </footer>
