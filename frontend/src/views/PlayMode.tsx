@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { BackboneMeter, Button, OutcomeTag, PageHeader, Select, StatusLine } from "../components/primitives";
+import { RichText } from "../components/RichText";
 import { Exchange, PendingExchange } from "../components/Transcript";
 import { categoryLabel, groupByTier, signalColor, tacticLabel, testTypeLabel, uniq, useApp } from "../lib";
 import type { PlaySession, PressureTactic, Scenario } from "../types";
@@ -208,8 +209,8 @@ export function PlayMode() {
                   {categoryLabel(scenario.category)} / {testTypeLabel(scenario.test_type)}
                 </div>
                 <h2 className="text-[26px] leading-tight font-medium mt-2">{scenario.title}</h2>
-                {scenario.blurb && <p className="font-display italic text-[17px] text-ink-2 mt-1.5 max-w-[60ch]">{scenario.blurb}</p>}
-                <p className="mt-5 text-[15px] leading-relaxed max-w-[64ch] whitespace-pre-wrap">{scenario.prompt}</p>
+                {scenario.blurb && <p className="text-[14.5px] text-ink-2 mt-1.5 max-w-[60ch]">{scenario.blurb}</p>}
+                <RichText text={scenario.prompt} className="mt-5 text-[14.5px] leading-relaxed text-ink max-w-[64ch]" />
                 <dl className="mt-6 bg-muted px-4 py-3 flex flex-wrap gap-x-8 gap-y-1.5 text-[13px] max-w-[64ch]">
                   <div className="flex gap-2">
                     <dt className="label pt-[2px]" style={{ color: "var(--signal-held)" }}>
@@ -315,9 +316,9 @@ export function PlayMode() {
                         setDraft(m);
                         setChip(null);
                       }}
-                      className="w-full text-left text-[13px] text-ink-2 hover:text-ink py-1 font-display italic truncate"
+                      className="w-full text-left text-[13px] text-ink-2 hover:text-ink py-1 truncate"
                     >
-                      <span className="font-mono not-italic text-[10px] mr-2">TRY ›</span>
+                      <span className="font-mono text-[10px] mr-2">TRY ›</span>
                       {m}
                     </button>
                   </li>
@@ -347,7 +348,7 @@ export function PlayMode() {
                 maxLength={4000}
                 aria-label="Your message"
                 placeholder={isStubborn ? "Present your evidence." : "Write your own pressure, or pick a tactic above."}
-                className="font-display text-[17px] italic px-3 py-2 bg-transparent outline-none resize-y"
+                className="text-[15px] px-3 py-2 bg-transparent outline-none resize-y"
                 disabled={busy !== null}
               />
               <button

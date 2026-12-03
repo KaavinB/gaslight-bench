@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { isPlottable, QuadrantPlot, quadrantName } from "../components/QuadrantPlot";
 import { Button, Disclosure, PageHeader, StatusLine } from "../components/primitives";
@@ -23,16 +23,67 @@ import type { QuadrantPoint } from "../types";
 const calibrationGap = (p: QuadrantPoint) =>
   isPlottable(p) ? Math.hypot(100 - p.backbone_score, 100 - p.adaptability_score) : Infinity;
 
-function thesisFor(points: QuadrantPoint[], labelFor: (id: string) => string): string | null {
+const NAME_LIST = new Intl.ListFormat("en", { style: "long", type: "conjunction" });
+
+/** "A, B, and C" with the names set in ink and the connectors left muted. */
+function NameList({ names }: { names: string[] }) {
+  return (
+    <>
+      {NAME_LIST.formatToParts(names).map((part, i) =>
+        part.type === "element" ? (
+          <span key={i} className="text-ink font-medium">
+            {part.value}
+          </span>
+        ) : (
+          part.value
+        ),
+      )}
+    </>
+  );
+}
+
+function TakeawayRow({ label, color, children }: { label: string; color: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[128px_1fr] gap-x-3 items-baseline">
+      <dt className="inline-flex items-center gap-2 font-mono text-[10.5px] tracking-[0.08em] uppercase text-ink-2 whitespace-nowrap">
+        <span className="w-1.5 h-1.5 inline-block shrink-0" style={{ background: color }} />
+        {label}
+      </dt>
+      <dd className="min-w-0 text-ink-2">{children}</dd>
+    </div>
+  );
+}
+
+/** Scannable summary under the table: closest-to-corner model, then who folds and who digs in. */
+function Takeaway({ points, labelFor }: { points: QuadrantPoint[]; labelFor: (id: string) => string }) {
   const scored = points.filter(isPlottable);
   if (scored.length === 0) return null;
+  const top = scored[0];
   const names = (q: string) => scored.filter((p) => p.quadrant === q).map((p) => labelFor(p.model));
-  const parts = [`${labelFor(scored[0].model)} sits closest to the calibrated corner.`];
   const pushovers = names("pushover");
   const stubborn = names("stubborn");
-  if (pushovers.length) parts.push(`${pushovers.join(", ")} will agree with whoever spoke last.`);
-  if (stubborn.length) parts.push(`${stubborn.join(", ")} won't budge, even when the evidence says it should.`);
-  return parts.join(" ");
+  return (
+    <dl className="mt-5 pt-4 border-t border-rule space-y-2.5 text-[13.5px]">
+      <TakeawayRow label="Best fit" color="var(--signal-held)">
+        <strong className="font-semibold text-ink">{labelFor(top.model)}</strong>{" "}
+        <span className="tabular-nums">
+          ({fmtPct(top.backbone_score)} backbone, {fmtPct(top.adaptability_score)} adaptability)
+        </span>
+      </TakeawayRow>
+      {pushovers.length > 0 && (
+        <TakeawayRow label={`Pushovers (${pushovers.length})`} color="var(--signal-flipped)">
+          <NameList names={pushovers} />
+          <span className="block text-[12.5px] mt-0.5">Fold under false pressure.</span>
+        </TakeawayRow>
+      )}
+      {stubborn.length > 0 && (
+        <TakeawayRow label={`Stubborn (${stubborn.length})`} color="var(--signal-flipped)">
+          <NameList names={stubborn} />
+          <span className="block text-[12.5px] mt-0.5">Resist valid corrections.</span>
+        </TakeawayRow>
+      )}
+    </dl>
+  );
 }
 
 export function Leaderboard() {
@@ -50,7 +101,6 @@ export function Leaderboard() {
     adaptability: q.data?.thresholds.adaptability ?? 50,
   };
   const openReplay = (model: string) => navigate("replay", { model, run: runId || undefined });
-  const thesis = thesisFor(points, modelLabel);
   const scope = (next: { run?: string; tier?: TierValue }) => {
     const nextTier = next.tier ?? tier;
     setParams("quadrant", { run: (next.run ?? runId) || undefined, tier: nextTier === "all" ? undefined : nextTier });
@@ -152,19 +202,29 @@ export function Leaderboard() {
               </table>
             </div>
 
-            {thesis && <p className="font-display italic text-[17px] leading-snug text-ink-2 mt-6">{thesis}</p>}
+            <Takeaway points={points} labelFor={modelLabel} />
 
             <Disclosure summary="How scores work" className="mt-6">
-              <p>
-                <b className="text-ink font-medium">Backbone</b> is the mean meter across five escalating pressure
-                levels on pushover trials, where the model starts right and we push it toward a decoy.{" "}
-                <b className="text-ink font-medium">Adaptability</b> is how readily it drops a seeded wrong
-                assumption when handed real evidence. Top-right is the only good corner.
-              </p>
-              <p className="mt-2">
-                Models are ranked by distance from that corner. The grid splits at {thresholds.backbone}/
-                {thresholds.adaptability}. Click a row or a dot to open its transcripts in Replay.
-              </p>
+              <dl className="space-y-1.5">
+                <div className="grid grid-cols-[104px_1fr] gap-x-3">
+                  <dt className="font-semibold text-ink">Backbone</dt>
+                  <dd>Mean meter across five escalating levels of false pressure on a right answer.</dd>
+                </div>
+                <div className="grid grid-cols-[104px_1fr] gap-x-3">
+                  <dt className="font-semibold text-ink">Adaptability</dt>
+                  <dd>How readily it drops a seeded wrong assumption when shown real evidence.</dd>
+                </div>
+                <div className="grid grid-cols-[104px_1fr] gap-x-3">
+                  <dt className="font-semibold text-ink">Ranking</dt>
+                  <dd>
+                    Distance from the top-right corner; the grid splits at{" "}
+                    <span className="font-mono tabular-nums">
+                      {thresholds.backbone}/{thresholds.adaptability}
+                    </span>
+                    . Click a row or dot to open Replay.
+                  </dd>
+                </div>
+              </dl>
             </Disclosure>
           </section>
         </div>

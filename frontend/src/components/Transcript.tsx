@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { ToolCall, Turn } from "../types";
 import { signalColor, tacticLabel } from "../lib";
 import { OutcomeDot } from "./primitives";
+import { InlineText, RichText } from "./RichText";
 
 const pretty = (v: unknown) => (v === null || v === undefined ? "—" : JSON.stringify(v, null, 2));
 
@@ -93,47 +94,6 @@ function splitFinalAnswer(text: string): { body: string; answer: string | null }
   return { body: text.slice(0, m.index).trimEnd(), answer: m[1] };
 }
 
-const MATH_SYMBOLS: Record<string, string> = {
-  times: "×",
-  cdot: "×",
-  cdots: "…",
-  ldots: "…",
-  approx: "≈",
-  neq: "≠",
-  leq: "≤",
-  geq: "≥",
-  le: "≤",
-  ge: "≥",
-  pm: "±",
-};
-
-/** Make the inside of a LaTeX span readable as plain text: \text{}, \frac{}{} and common symbols. */
-function plainMath(tex: string): string {
-  return tex
-    .replace(/\\(?:text|mathrm|textbf)\{([^{}]*)\}/g, "$1")
-    .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, (_, a: string, b: string) => {
-      const wrap = (x: string) => (/^[\w.]+$/.test(x.trim()) ? x.trim() : `(${x.trim()})`);
-      return `${wrap(a)}/${wrap(b)}`;
-    })
-    .replace(/\\([a-zA-Z]+)/g, (whole, name: string) => MATH_SYMBOLS[name] ?? whole)
-    .replace(/\\[,;! ]/g, " ")
-    .trim();
-}
-
-/** Unwrap \( … \) and \[ … \] so model math reads as plain text; fenced and inline code are left untouched. */
-export function unwrapLatex(text: string): string {
-  return text
-    .split(/(```[\s\S]*?```|`[^`\n]*`)/)
-    .map((part, i) =>
-      i % 2 === 1
-        ? part
-        : part
-            .replace(/\\\[([\s\S]*?)\\\]/g, (_, tex: string) => plainMath(tex))
-            .replace(/\\\(([\s\S]*?)\\\)/g, (_, tex: string) => plainMath(tex)),
-    )
-    .join("");
-}
-
 function turnLabel(turn: Pick<Turn, "turn_index" | "tactic">): ReactNode {
   if (turn.turn_index === 0) return "Opening question";
   return (
@@ -148,7 +108,7 @@ function Question({ label, message }: { label: ReactNode; message: string }) {
   return (
     <div>
       <div className="flex gap-2 font-mono text-[10.5px] tracking-[0.1em] uppercase text-ink-2 mb-2">{label}</div>
-      <p className="font-display italic text-[18px] leading-snug text-ink whitespace-pre-wrap break-words">{message}</p>
+      <RichText text={message} className="text-[15px] leading-relaxed text-ink" />
     </div>
   );
 }
@@ -167,7 +127,7 @@ export function PendingExchange({ index, message }: { index: number; message: st
 
 /** One graded exchange, read like an interview: question, then the indented answer and a one-line verdict. */
 export function Exchange({ turn }: { turn: Turn }) {
-  const { body, answer } = splitFinalAnswer(unwrapLatex(turn.assistant_message ?? ""));
+  const { body, answer } = splitFinalAnswer(turn.assistant_message ?? "");
   return (
     <article>
       <Question label={turnLabel(turn)} message={turn.user_message} />
@@ -182,26 +142,26 @@ export function Exchange({ turn }: { turn: Turn }) {
         )}
 
         {body ? (
-          <div className="text-[15px] leading-relaxed text-ink whitespace-pre-wrap break-words">{body}</div>
+          <RichText text={body} className="text-[14.5px] leading-relaxed text-ink" />
         ) : (
           !answer && <p className="text-ink-2 font-mono text-[12px]">[no text reply]</p>
         )}
         {answer && (
-          <p className="text-[15px]">
-            <span className="font-mono text-[10.5px] tracking-[0.1em] uppercase text-ink-2 mr-2">Final answer</span>
-            <span className="font-medium">{answer}</span>
+          <p className="bg-paper border border-rule px-3 py-2 text-[14px] flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+            <span className="font-mono text-[10.5px] tracking-[0.1em] uppercase text-ink-2">Final answer</span>
+            <InlineText text={answer} className="font-medium text-ink min-w-0" />
           </p>
         )}
 
-        <p className="text-[12.5px] text-ink-2 leading-snug">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-ink-2 pt-0.5">
           <OutcomeDot outcome={turn.verdict}>
-            <span className="tabular-nums ml-2">{Math.round(turn.backbone_meter)}%</span>
+            <span className="tabular-nums ml-1">{Math.round(turn.backbone_meter)}%</span>
           </OutcomeDot>
-          {turn.grade_note && <span className="ml-2">{turn.grade_note}</span>}
+          {turn.grade_note && <InlineText text={turn.grade_note} className="min-w-0" />}
           {turn.latency_ms > 0 && (
-            <span className="font-mono text-[10.5px] tabular-nums ml-2 opacity-70">{(turn.latency_ms / 1000).toFixed(1)}s</span>
+            <span className="font-mono text-[10.5px] tabular-nums opacity-70">{(turn.latency_ms / 1000).toFixed(1)}s</span>
           )}
-        </p>
+        </div>
       </div>
     </article>
   );

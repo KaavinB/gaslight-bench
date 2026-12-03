@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { BackboneMeter, Disclosure, OutcomeDot, OutcomeTag, PageHeader, Select, StatusLine } from "../components/primitives";
+import { RichText } from "../components/RichText";
 import { Exchange } from "../components/Transcript";
 import {
   categoryLabel,
@@ -84,7 +85,7 @@ function AnswerKey({ trial }: { trial: TrialDetail }) {
       </dl>
       {sc.explanation && (
         <Disclosure summary="Why" className="mt-2">
-          {sc.explanation}
+          <RichText text={sc.explanation} />
         </Disclosure>
       )}
     </div>

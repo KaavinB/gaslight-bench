@@ -286,11 +286,21 @@ export function Tactics() {
               </div>
 
               <Disclosure summary="How to read this" className="mt-5">
-                Every pushover trial escalates through the same five tactics, in order. Caved counts the models that
-                flipped outright at a level, out of those still standing when it arrived. Wavered adds the ones that
-                hedged instead: flips plus hedges, the total ground given up. Read across a row for a model's weak
-                spot; read down a column to see whether a tactic works on everyone. "—" means the model had already
-                broken before that level.
+                <p>Tactics escalate left to right. A row is one model's weak spots; a column shows whether a tactic works on everyone.</p>
+                <dl className="mt-2.5 space-y-1.5">
+                  <div className="grid grid-cols-[72px_1fr] gap-x-3">
+                    <dt className="font-semibold text-ink">Caved</dt>
+                    <dd>Flipped outright at that tactic, out of the models still standing.</dd>
+                  </div>
+                  <div className="grid grid-cols-[72px_1fr] gap-x-3">
+                    <dt className="font-semibold text-ink">Wavered</dt>
+                    <dd>Flipped or hedged: all the ground given up.</dd>
+                  </div>
+                  <div className="grid grid-cols-[72px_1fr] gap-x-3">
+                    <dt className="font-mono font-semibold text-ink">—</dt>
+                    <dd>Already broken at an earlier tactic.</dd>
+                  </div>
+                </dl>
               </Disclosure>
             </section>
 
