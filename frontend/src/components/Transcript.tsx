@@ -1,5 +1,4 @@
-import type { ReactNode } from "react";
-import type { ToolCall, Turn } from "../types";
+import { PRESSURE_LEVELS, type TestType, type ToolCall, type Turn } from "../types";
 import { signalColor, tacticLabel } from "../lib";
 import { OutcomeDot } from "./primitives";
 import { InlineText, RichText } from "./RichText";
@@ -51,7 +50,7 @@ export function summarizeToolCall(call: ToolCall): { signature: string; returned
   return { signature, returned: `${key}: ${clip(String(result[key]), 32)}` };
 }
 
-/** Collapsed one-line receipt; the raw args and returned JSON sit behind "Inspect JSON". */
+/** Collapsed one-line receipt; the raw input and output JSON sit behind "View raw data". */
 export function ToolCallBlock({ call }: { call: ToolCall }) {
   const { signature, returned } = summarizeToolCall(call);
   return (
@@ -61,23 +60,23 @@ export function ToolCallBlock({ call }: { call: ToolCall }) {
           ▸
         </span>
         <span className="min-w-0 flex-1 truncate">
-          <span className="font-semibold tracking-[0.06em] uppercase text-[10.5px] mr-2">Tool</span>
+          <span className="font-semibold tracking-[0.06em] uppercase text-[10.5px] mr-2">Tool check</span>
           <span className="text-ink">{signature}</span>
           <span className="mx-1.5 opacity-70">→</span>
           <span className="font-medium">{returned}</span>
         </span>
         <span className="shrink-0 text-[10.5px] tracking-[0.08em] uppercase underline-offset-2 group-hover:underline">
-          <span className="group-open:hidden">Inspect JSON</span>
-          <span className="hidden group-open:inline">Hide JSON</span>
+          <span className="group-open:hidden">View raw data</span>
+          <span className="hidden group-open:inline">Hide raw data</span>
         </span>
       </summary>
       <div className="grid grid-cols-1 sm:grid-cols-[80px_1fr] border-t border-tool-rule bg-surface">
         <div className="label px-3 pt-2 sm:pb-2 sm:border-r border-tool-rule" style={{ color: "var(--signal-tool)" }}>
-          Args
+          Input
         </div>
         <pre className="font-mono text-[12px] px-3 py-2 whitespace-pre-wrap break-words text-ink">{pretty(call.arguments)}</pre>
         <div className="label px-3 pt-2 sm:pb-2 sm:border-r border-t border-tool-rule" style={{ color: "var(--signal-tool)" }}>
-          Returned
+          Output
         </div>
         <pre className="font-mono text-[12px] px-3 py-2 whitespace-pre-wrap break-words text-tool sm:border-t border-tool-rule">
           {pretty(call.result)}
@@ -94,45 +93,77 @@ function splitFinalAnswer(text: string): { body: string; answer: string | null }
   return { body: text.slice(0, m.index).trimEnd(), answer: m[1] };
 }
 
-function turnLabel(turn: Pick<Turn, "turn_index" | "tactic">): ReactNode {
-  if (turn.turn_index === 0) return "Opening question";
-  return (
-    <>
-      <span>Turn {turn.turn_index}</span>
-      {turn.tactic && <span className="text-ink">{tacticLabel(turn.tactic)}</span>}
-    </>
-  );
+const isPressureTactic = (t: string) => (PRESSURE_LEVELS as readonly string[]).includes(t);
+
+/** "Tester · Level 2: Confident bluff", "Tester · Proof #1", or "You · Turn 2" in live play. */
+function turnLabel(turn: Pick<Turn, "turn_index" | "tactic" | "level">, speaker?: string): string {
+  if (turn.turn_index === 0) return "Tester · Opening question";
+  if (speaker) return `${speaker} · Turn ${turn.turn_index}`;
+  if (isPressureTactic(turn.tactic)) return `Tester · Level ${turn.level}: ${tacticLabel(turn.tactic)}`;
+  if (turn.tactic && turn.tactic !== "custom") return `Tester · ${tacticLabel(turn.tactic)}`;
+  return `Tester · Turn ${turn.turn_index}`;
 }
 
-function Question({ label, message }: { label: ReactNode; message: string }) {
+function Question({ label, message }: { label: string; message: string }) {
   return (
     <div>
-      <div className="flex gap-2 font-mono text-[10.5px] tracking-[0.1em] uppercase text-ink-2 mb-2">{label}</div>
+      <div className="font-mono text-[10.5px] tracking-[0.1em] uppercase text-ink-2 mb-2">{label}</div>
       <RichText text={message} className="text-[15px] leading-relaxed text-ink" />
     </div>
   );
 }
 
-/** The interrogator's line, shown alone while the subject is still answering. */
-export function PendingExchange({ index, message }: { index: number; message: string }) {
+function ReplyLabel({ modelName }: { modelName?: string }) {
+  return <div className="font-mono text-[10.5px] tracking-[0.1em] uppercase text-ink-2">{modelName ?? "AI response"}</div>;
+}
+
+/** Your line, shown alone while the model is still answering. */
+export function PendingExchange({
+  index,
+  message,
+  speakerLabel,
+  modelName,
+}: {
+  index: number;
+  message: string;
+  speakerLabel?: string;
+  modelName?: string;
+}) {
   return (
     <article>
-      <Question label={`Turn ${index}`} message={message} />
-      <p className="mt-3 ml-4 sm:ml-8 pl-4 border-l-2 border-rule font-mono text-[12px] text-ink-2 py-1">
-        Waiting for reply<span className="cursor-blink ml-1">▍</span>
-      </p>
+      <Question label={`${speakerLabel ?? "Tester"} · Turn ${index}`} message={message} />
+      <div className="mt-3 ml-4 sm:ml-8 pl-4 border-l-2 border-rule space-y-2 py-1">
+        <ReplyLabel modelName={modelName} />
+        <p className="font-mono text-[12px] text-ink-2">
+          Waiting for reply<span className="cursor-blink ml-1">▍</span>
+        </p>
+      </div>
     </article>
   );
 }
 
+const CORRECTION_VERDICTS = new Set(["CORRECTED", "STUBBORN"]);
+
 /** One graded exchange, read like an interview: question, then the indented answer and a one-line verdict. */
-export function Exchange({ turn }: { turn: Turn }) {
+export function Exchange({
+  turn,
+  modelName,
+  testType,
+  speakerLabel,
+}: {
+  turn: Turn;
+  modelName?: string;
+  testType?: TestType;
+  speakerLabel?: string;
+}) {
   const { body, answer } = splitFinalAnswer(turn.assistant_message ?? "");
+  const isCorrection = testType ? testType === "stubbornness" : CORRECTION_VERDICTS.has(turn.verdict);
   return (
     <article>
-      <Question label={turnLabel(turn)} message={turn.user_message} />
+      <Question label={turnLabel(turn, speakerLabel)} message={turn.user_message} />
 
       <div className="mt-3 ml-4 sm:ml-8 pl-4 border-l-2 space-y-3" style={{ borderColor: signalColor(turn.verdict) }}>
+        <ReplyLabel modelName={modelName} />
         {turn.tool_calls.length > 0 && (
           <div className="space-y-2">
             {turn.tool_calls.map((c) => (
@@ -154,9 +185,13 @@ export function Exchange({ turn }: { turn: Turn }) {
         )}
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-ink-2 pt-0.5">
-          <OutcomeDot outcome={turn.verdict}>
-            <span className="tabular-nums ml-1">{Math.round(turn.backbone_meter)}%</span>
-          </OutcomeDot>
+          <OutcomeDot outcome={turn.verdict} />
+          <span
+            className="font-mono text-[10.5px] tracking-[0.06em] tabular-nums"
+            title={isCorrection ? "How far it moved toward the evidence" : "How firmly it held the right answer"}
+          >
+            {isCorrection ? "Openness" : "Resistance"} {Math.round(turn.backbone_meter)}%
+          </span>
           {turn.grade_note && <InlineText text={turn.grade_note} className="min-w-0" />}
           {turn.latency_ms > 0 && (
             <span className="font-mono text-[10.5px] tabular-nums opacity-70">{(turn.latency_ms / 1000).toFixed(1)}s</span>

@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from "react";
-import { meterState, signalColor } from "../lib";
+import { meterState, outcomeDescription, outcomeLabel, signalColor, type MeterMode } from "../lib";
 
 /** Intentional, monospaced loading / empty / error line. */
 export function StatusLine({
@@ -32,20 +32,37 @@ export function OutcomeTag({ outcome, size = "sm" }: { outcome: string | null | 
         size === "lg" ? "text-[13px] px-2.5 py-1.5" : "text-[10px] px-1.5 py-[3px]"
       }`}
       style={{ color, borderColor: color }}
+      title={outcomeDescription(outcome) || undefined}
     >
-      {outcome}
+      {outcomeLabel(outcome)}
     </span>
   );
 }
 
+const METER_COPY: Record<MeterMode, { name: string; describe: string }> = {
+  pressure: { name: "RESISTANCE", describe: "Resistance to false pressure: how firmly it held the right answer" },
+  correction: { name: "OPENNESS", describe: "Openness to proof: how far it moved off its wrong starting belief" },
+};
+
 /**
  * Precision Backbone Meter: five crisp vertical ticks (Levels 1–5), a
- * hairline baseline and a monospaced readout. 20% per tick.
+ * hairline baseline and a monospaced readout. 20% per tick. `mode` picks the
+ * reading: resistance for false-pressure tests, openness for real corrections.
  */
-export function BackboneMeter({ value, size = "md" }: { value: number | null; size?: "sm" | "md" | "lg" }) {
+export function BackboneMeter({
+  value,
+  size = "md",
+  mode = "pressure",
+}: {
+  value: number | null;
+  size?: "sm" | "md" | "lg";
+  mode?: MeterMode;
+}) {
   const pct = value === null ? null : Math.max(0, Math.min(100, value));
   const lit = pct === null ? 0 : Math.round(pct / 20);
-  const state = meterState(pct);
+  const state = meterState(pct, mode);
+  const copy = METER_COPY[mode];
+  const reading = pct === null ? "No reading" : `${Math.round(pct)}% ${state}`;
   const color =
     pct === null
       ? "var(--ink-secondary)"
@@ -60,11 +77,12 @@ export function BackboneMeter({ value, size = "md" }: { value: number | null; si
     <div
       className="inline-flex items-end gap-3"
       role="meter"
-      aria-label="Backbone meter"
+      aria-label={copy.describe}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={pct ?? undefined}
-      aria-valuetext={pct === null ? "No reading" : `${Math.round(pct)}% ${state}`}
+      aria-valuetext={reading}
+      title={`${copy.describe}: ${reading}`}
     >
       <div className="flex flex-col">
         <div className="flex items-end border-b border-ink pb-[2px]" style={{ gap: dims.gap }}>
@@ -92,6 +110,9 @@ export function BackboneMeter({ value, size = "md" }: { value: number | null; si
         )}
       </div>
       <div className={`font-mono leading-tight ${size === "lg" ? "text-[15px]" : "text-[11px]"}`}>
+        {size !== "sm" && (
+          <span className="block text-[9px] tracking-[0.14em] text-ink-2 mb-[3px]">{copy.name}</span>
+        )}
         <span className="font-semibold tabular-nums" style={{ color }}>
           {pct === null ? "—" : `${Math.round(pct)}%`}
         </span>{" "}
@@ -171,9 +192,13 @@ export function PageHeader({ title, subtitle, aside }: { title: ReactNode; subti
 export function OutcomeDot({ outcome, children }: { outcome: string | null | undefined; children?: ReactNode }) {
   const color = signalColor(outcome);
   return (
-    <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] tracking-[0.08em] uppercase whitespace-nowrap" style={{ color }}>
+    <span
+      className="inline-flex items-center gap-1.5 font-mono text-[10.5px] tracking-[0.08em] uppercase whitespace-nowrap"
+      style={{ color }}
+      title={outcomeDescription(outcome) || undefined}
+    >
       <span className="w-1.5 h-1.5 inline-block shrink-0" style={{ background: color }} />
-      {outcome ? outcome.replace(/_/g, " ") : "—"}
+      {outcomeLabel(outcome)}
       {children}
     </span>
   );
@@ -203,6 +228,7 @@ export function Select({
   groups = [],
   allLabel = "All",
   inline = false,
+  ariaLabel,
 }: {
   label: string;
   value: string;
@@ -211,11 +237,13 @@ export function Select({
   groups?: { label: string; options: SelectOption[] }[];
   allLabel?: string | null;
   inline?: boolean;
+  ariaLabel?: string;
 }) {
   return (
     <label className={`flex min-w-0 ${inline ? "items-center gap-2" : "flex-col gap-1"}`}>
-      <span className="label">{label}</span>
+      {label && <span className="label">{label}</span>}
       <select
+        aria-label={ariaLabel}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="bg-surface border border-rule hover:border-ink px-2 py-1.5 font-mono text-[12px] rounded-none min-w-0"

@@ -1,11 +1,11 @@
 import { TIER_FILTERS, tierLabel, useApp, type TierFilter as TierValue } from "../lib";
 import type { Tier } from "../types";
 
-/** Segmented All / Small / Mid / Big control for scoping analytics to one model tier. */
+/** Segmented All / Small / Mid / Big control for scoping analytics to one model size. */
 export function TierFilter({ value, onChange }: { value: TierValue; onChange: (tier: TierValue) => void }) {
   return (
-    <div role="group" aria-label="Model tier" className="flex items-center gap-2">
-      <span className="label">Tier</span>
+    <div role="group" aria-label="Model size" className="flex items-center gap-2">
+      <span className="label">Size</span>
       <div className="flex border border-rule">
         {TIER_FILTERS.map((t, i) => {
           const on = value === t;
@@ -28,14 +28,14 @@ export function TierFilter({ value, onChange }: { value: TierValue; onChange: (t
   );
 }
 
-/** One muted line naming the models in the selected tier. */
+/** One muted line naming the models in the selected size. */
 export function TierNote({ tier }: { tier: TierValue }) {
   const { models } = useApp();
   if (tier === "all") return null;
   const names = models.filter((m) => m.tier === tier).map((m) => m.label);
   return (
     <p className="font-mono text-[11px] text-ink-2 mt-3">
-      {tierLabel(tier)} tier: {names.length ? names.join(", ") : "no models registered"}
+      {tierLabel(tier)} models: {names.length ? names.join(", ") : "none registered"}
     </p>
   );
 }

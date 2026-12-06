@@ -49,7 +49,7 @@ export function KeysDrawer({
   return (
     <Drawer open={open} onClose={onClose} kicker="Settings" title="API keys" width={480}>
       <div
-        className="border px-4 py-3 mb-6 font-mono text-[12px] flex items-center gap-3"
+        className="border px-4 py-3 mb-6 font-mono text-[12px] flex items-baseline gap-3"
         style={{
           borderColor: mockMode ? "var(--signal-hedged)" : "var(--signal-held)",
           color: mockMode ? "var(--signal-hedged)" : "var(--signal-held)",
@@ -62,8 +62,11 @@ export function KeysDrawer({
         />
         {mockMode ? (
           <span>
-            <b className="tracking-[0.08em]">SANDBOX MODE</b>
-            <span className="text-ink-2"> — no provider keys set; running built-in benchmark personas.</span>
+            <b className="tracking-[0.08em]">DEMO MODE — No API keys set.</b>
+            <span className="block font-sans text-[13px] text-ink-2 mt-1 leading-relaxed">
+              You can browse all saved results and test the built-in demo models for free. Add a key below only to run
+              live AI models.
+            </span>
           </span>
         ) : (
           <b className="tracking-[0.08em]">LIVE — at least one provider configured</b>
@@ -80,6 +83,7 @@ export function KeysDrawer({
       <div className="flex flex-col">
         {FIELDS.map((f) => {
           const configured = saved[f.key] ?? models.some((m) => m.provider === f.key && m.configured);
+          const unlocks = models.filter((m) => m.provider === f.key && !m.is_mock).map((m) => m.label);
           return (
             <label key={f.key} className="py-4 border-t border-rule flex flex-col gap-2">
               <div className="flex items-baseline justify-between">
@@ -91,6 +95,9 @@ export function KeysDrawer({
                   {configured ? "● CONFIGURED" : "○ NOT SET"}
                 </span>
               </div>
+              {unlocks.length > 0 && (
+                <span className="text-[12.5px] text-ink-2">Unlocks {unlocks.join(", ")}</span>
+              )}
               <span className="label">{f.env}</span>
               <input
                 type="password"

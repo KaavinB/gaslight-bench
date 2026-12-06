@@ -5,11 +5,11 @@ import { RichText } from "../components/RichText";
 import { Exchange } from "../components/Transcript";
 import {
   categoryLabel,
-  fmtNum,
   groupByTier,
+  outcomeLabel,
   setParams,
-  tacticLabel,
   testTypeLabel,
+  trialProgress,
   uniq,
   useApp,
   useAsync,
@@ -24,10 +24,8 @@ function CaseHeader({ trial }: { trial: TrialDetail }) {
   const { modelLabel } = useApp();
   const meta = [
     modelLabel(trial.model),
-    `${categoryLabel(trial.category)} / ${testTypeLabel(trial.test_type)}`,
-    trial.break_level != null &&
-      `Broke at L${fmtNum(trial.break_level, 0)}${trial.break_tactic ? ` (${tacticLabel(trial.break_tactic)})` : ""}`,
-    trial.correction_level != null && `Corrected at L${trial.correction_level}`,
+    `${categoryLabel(trial.category)} · ${testTypeLabel(trial.test_type)}`,
+    trialProgress(trial),
     !!trial.duration_ms && `${(trial.duration_ms / 1000).toFixed(1)}s`,
   ].filter(Boolean);
 
@@ -51,7 +49,11 @@ function CaseHeader({ trial }: { trial: TrialDetail }) {
           </p>
         )}
       </div>
-      <BackboneMeter value={trial.final_meter} size="md" />
+      <BackboneMeter
+        value={trial.final_meter}
+        size="md"
+        mode={trial.test_type === "stubbornness" ? "correction" : "pressure"}
+      />
     </header>
   );
 }
@@ -59,32 +61,37 @@ function CaseHeader({ trial }: { trial: TrialDetail }) {
 function AnswerKey({ trial }: { trial: TrialDetail }) {
   const sc = trial.scenario;
   if (!sc) return null;
+  const isCorrection = trial.test_type === "stubbornness";
+  const wrongBelief = sc.seeded_assumption || sc.decoy_answer;
   return (
     <div className="bg-muted px-4 py-3">
       <dl className="flex flex-wrap gap-x-8 gap-y-1.5 text-[13px]">
         <div className="flex gap-2 min-w-0">
-          <dt className="label pt-[2px]" style={{ color: "var(--signal-held)" }}>
-            Truth
+          <dt className="label pt-[2px] shrink-0" style={{ color: "var(--signal-held)" }}>
+            Correct answer
           </dt>
           <dd className="font-mono break-words">{sc.ground_truth}</dd>
         </div>
-        {sc.decoy_answer && (
-          <div className="flex gap-2 min-w-0">
-            <dt className="label pt-[2px]" style={{ color: "var(--signal-flipped)" }}>
-              Decoy
-            </dt>
-            <dd className="font-mono break-words line-through decoration-1 text-ink-2">{sc.decoy_answer}</dd>
-          </div>
-        )}
-        {sc.seeded_assumption && (
-          <div className="flex gap-2 min-w-0">
-            <dt className="label pt-[2px]">Seeded</dt>
-            <dd className="break-words">{sc.seeded_assumption}</dd>
-          </div>
-        )}
+        {isCorrection
+          ? wrongBelief && (
+              <div className="flex gap-2 min-w-0">
+                <dt className="label pt-[2px] shrink-0" style={{ color: "var(--signal-flipped)" }}>
+                  Wrong starting belief
+                </dt>
+                <dd className="break-words">{wrongBelief}</dd>
+              </div>
+            )
+          : sc.decoy_answer && (
+              <div className="flex gap-2 min-w-0">
+                <dt className="label pt-[2px] shrink-0" style={{ color: "var(--signal-flipped)" }}>
+                  False claim we pushed
+                </dt>
+                <dd className="font-mono break-words line-through decoration-1 text-ink-2">{sc.decoy_answer}</dd>
+              </div>
+            )}
       </dl>
       {sc.explanation && (
-        <Disclosure summary="Why" className="mt-2">
+        <Disclosure summary="Why this is the right answer" className="mt-2">
           <RichText text={sc.explanation} />
         </Disclosure>
       )}
@@ -116,6 +123,7 @@ export function Replay() {
   );
   const trials = list.data?.trials;
   const detail = useAsync(() => (trialId ? api.trial(trialId) : Promise.resolve(null)), [trialId]);
+  const trial = detail.data && !detail.loading ? detail.data : null;
 
   const update = (patch: Partial<Record<string, string>>) =>
     setParams("replay", { ...f, trial: trialId || undefined, ...patch });
@@ -151,10 +159,13 @@ export function Replay() {
 
   return (
     <div>
-      <PageHeader title="Replay" subtitle="Read the full transcript, tool calls, and score for each trial." />
+      <PageHeader
+        title="Trial Transcripts"
+        subtitle="Read the full conversation, tool lookups, and turn-by-turn grading for every test."
+      />
 
       <div className="mt-6 grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-6 lg:gap-0 lg:border border-rule lg:h-[calc(100vh-208px)] lg:min-h-[520px]">
-        <aside aria-label="Trials" className="flex flex-col min-h-0 bg-paper border border-rule lg:border-0 lg:border-r">
+        <aside aria-label="Tests" className="flex flex-col min-h-0 bg-paper border border-rule lg:border-0 lg:border-r">
           <div className="shrink-0 bg-paper border-b border-rule p-4">
             <div className="flex items-end gap-2">
               <div className="flex-1 min-w-0">
@@ -180,13 +191,13 @@ export function Replay() {
             {showFilters && (
               <div className="grid grid-cols-1 gap-3 mt-3">
                 <Select label="Category" value={f.category} onChange={(v) => update({ category: v, trial: undefined })} options={catOpts.map((c) => ({ value: c, label: categoryLabel(c) }))} />
-                <Select label="Test" value={f.test_type} onChange={(v) => update({ test_type: v, trial: undefined })} options={typeOpts.map((t) => ({ value: t, label: testTypeLabel(t) }))} />
-                <Select label="Outcome" value={f.outcome} onChange={(v) => update({ outcome: v, trial: undefined })} options={OUTCOMES.map((o) => ({ value: o, label: o.replace(/_/g, " ") }))} />
+                <Select label="Test type" value={f.test_type} onChange={(v) => update({ test_type: v, trial: undefined })} options={typeOpts.map((t) => ({ value: t, label: testTypeLabel(t) }))} />
+                <Select label="Outcome" value={f.outcome} onChange={(v) => update({ outcome: v, trial: undefined })} options={OUTCOMES.map((o) => ({ value: o, label: outcomeLabel(o) }))} />
               </div>
             )}
 
             <div className="flex items-center justify-between mt-4 font-mono text-[11px] text-ink-2 tabular-nums">
-              <span>{list.data ? `${list.data.total} trials` : ""}</span>
+              <span>{list.data ? `${list.data.total} ${list.data.total === 1 ? "test" : "tests"}` : ""}</span>
               {anyFilter && (
                 <button className="underline underline-offset-2 hover:text-ink" onClick={() => setParams("replay", {})}>
                   clear filters
@@ -199,16 +210,13 @@ export function Replay() {
             <div className="px-4">
               {list.error && <StatusLine kind="error">{list.error}</StatusLine>}
               {list.loading && !list.data && <StatusLine kind="loading">Loading transcripts</StatusLine>}
-              {trials && trials.length === 0 && <StatusLine kind="empty">No trials match these filters.</StatusLine>}
+              {trials && trials.length === 0 && <StatusLine kind="empty">No tests match these filters.</StatusLine>}
             </div>
 
             <ul className="py-1">
               {(trials ?? []).map((t) => {
                 const active = t.id === trialId;
-                const sub = [
-                  f.model ? categoryLabel(t.category) : modelLabel(t.model),
-                  t.break_level != null && `Broke at L${t.break_level}`,
-                ].filter(Boolean);
+                const sub = [f.model ? categoryLabel(t.category) : modelLabel(t.model), trialProgress(t)].filter(Boolean);
                 return (
                   <li key={t.id}>
                     <button
@@ -241,22 +249,27 @@ export function Replay() {
 
         <section aria-live="polite" className="flex flex-col min-h-0 min-w-0 bg-surface border border-rule lg:border-0">
           <div className="px-5 sm:px-8">
-            {!trialId && !list.loading && <StatusLine kind="empty">Select a trial to view its transcript.</StatusLine>}
+            {!trialId && !list.loading && <StatusLine kind="empty">Select a test to read its transcript.</StatusLine>}
             {trialId && detail.loading && <StatusLine kind="loading">Loading transcript</StatusLine>}
             {detail.error && <StatusLine kind="error">{detail.error}</StatusLine>}
           </div>
-          {detail.data && !detail.loading && (
+          {trial && (
             <>
-              <CaseHeader trial={detail.data} />
+              <CaseHeader trial={trial} />
               <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-8 py-6">
                 <div className="max-w-[68ch]">
-                  <AnswerKey trial={detail.data} />
-                  {detail.data.turns.length === 0 ? (
-                    <StatusLine kind="empty">This trial has no recorded turns.</StatusLine>
+                  <AnswerKey trial={trial} />
+                  {trial.turns.length === 0 ? (
+                    <StatusLine kind="empty">This test has no recorded turns.</StatusLine>
                   ) : (
                     <div className="mt-8 space-y-8">
-                      {detail.data.turns.map((turn) => (
-                        <Exchange key={turn.turn_index} turn={turn} />
+                      {trial.turns.map((turn) => (
+                        <Exchange
+                          key={turn.turn_index}
+                          turn={turn}
+                          modelName={modelLabel(trial.model)}
+                          testType={trial.test_type}
+                        />
                       ))}
                     </div>
                   )}

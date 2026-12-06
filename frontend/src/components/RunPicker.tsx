@@ -12,7 +12,7 @@ export function RunPicker({ value, onChange }: { value: string; onChange: (runId
   }));
   return (
     <div className="max-w-[300px]">
-      <Select inline label="Scope" value={value} onChange={onChange} options={options} allLabel="All runs (pooled)" />
+      <Select inline label="Run" value={value} onChange={onChange} options={options} allLabel="All saved runs" />
     </div>
   );
 }

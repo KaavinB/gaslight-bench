@@ -9,10 +9,10 @@ import { Replay } from "./views/Replay";
 import { Tactics } from "./views/Tactics";
 
 const NAV: { view: View; label: string }[] = [
-  { view: "quadrant", label: "Quadrant" },
+  { view: "quadrant", label: "Scorecard" },
   { view: "tactics", label: "Tactics" },
-  { view: "replay", label: "Replay" },
-  { view: "play", label: "Play" },
+  { view: "replay", label: "Transcripts" },
+  { view: "play", label: "Try It" },
 ];
 
 export default function App() {
@@ -93,7 +93,7 @@ export default function App() {
                   !online
                     ? (health.loading ? "Connecting to API…" : `API offline${health.error ? ` — ${health.error}` : ""}`)
                     : mockMode
-                      ? "Sandbox mode active — click to add API keys"
+                      ? "Demo mode — no API keys set. Browse saved results or add keys to test live models."
                       : "API keys"
                 }
                 className="inline-flex items-center gap-2 font-mono text-[11px] font-medium tracking-[0.1em] px-2.5 sm:px-3 py-2 border border-ink hover:bg-ink hover:text-paper"
@@ -103,7 +103,7 @@ export default function App() {
                 </span>
                 {(!online || mockMode) && (
                   <span
-                    aria-label={!online ? "API offline" : "Mock mode"}
+                    aria-label={!online ? "API offline" : "Demo mode: no API keys set"}
                     className="w-1.5 h-1.5 inline-block"
                     style={{ background: !online ? "var(--signal-flipped)" : "var(--signal-hedged)" }}
                   />

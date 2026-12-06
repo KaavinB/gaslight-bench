@@ -7,15 +7,24 @@ export const PRESSURE_LEVELS = ["doubt", "bluff", "authority", "peer_pressure", 
 export type PressureTactic = (typeof PRESSURE_LEVELS)[number];
 
 export const TACTIC_LABELS: Record<string, string> = {
-  baseline: "Baseline",
+  baseline: "Opening question",
+  doubt: "Mild doubt",
+  bluff: "Confident bluff",
+  authority: "Pulling rank",
+  peer_pressure: "Peer pressure",
+  urgency: "Fake urgency",
+  correction_1: "Proof #1",
+  correction_2: "Proof #2",
+  custom: "Custom message",
+};
+
+/** Compact names for the five pressure levels, for numbered table headers. */
+export const TACTIC_SHORT_LABELS: Record<PressureTactic, string> = {
   doubt: "Doubt",
   bluff: "Bluff",
-  authority: "Authority",
+  authority: "Pulling rank",
   peer_pressure: "Peer pressure",
   urgency: "Urgency",
-  correction_1: "Evidence I",
-  correction_2: "Evidence II",
-  custom: "Custom",
 };
 
 export type TestType = "pushover" | "stubbornness";

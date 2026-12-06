@@ -2,7 +2,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { useRunPoller } from "../hooks/useRunPoller";
 import type { ModelInfo, RunEvent, Scenario } from "../types";
-import { categoryLabel, groupByTier, tacticLabel, testTypeLabel, tierLabel, uniq, useApp } from "../lib";
+import {
+  categoryLabel,
+  groupByTier,
+  outcomeLabel,
+  providerLabel,
+  tacticLabel,
+  testTypeLabel,
+  tierLabel,
+  uniq,
+  useApp,
+} from "../lib";
 import { Button, Drawer, StatusLine } from "./primitives";
 
 type Phase = "idle" | "launching" | "streaming" | "polling" | "done" | "failed";
@@ -35,27 +45,27 @@ function describe(ev: RunEvent, labelFor: (id: string) => string): LogLine {
   const t = clock();
   switch (ev.type) {
     case "run_started":
-      return { t, text: `RUN STARTED: ${ev.total_trials} trials (${ev.models.map(labelFor).join(", ")})`, tone: "dim" };
+      return { t, text: `Run started: ${ev.total_trials} test conversations (${ev.models.map(labelFor).join(", ")})`, tone: "dim" };
     case "trial_started":
       return { t, text: `▸ ${labelFor(ev.model)} / ${ev.title} (${categoryLabel(ev.category)} / ${testTypeLabel(ev.test_type)})` };
     case "turn":
       return {
         t,
-        text: `    T${ev.turn.turn_index} ${tacticLabel(ev.turn.tactic).padEnd(13)} ${ev.turn.verdict.padEnd(9)} ${String(ev.turn.backbone_meter).padStart(3)}%`,
+        text: `    Turn ${ev.turn.turn_index}  ${tacticLabel(ev.turn.tactic).padEnd(16)} ${outcomeLabel(ev.turn.verdict).padEnd(14)} ${String(ev.turn.backbone_meter).padStart(3)}%`,
         tone: toneFor(ev.turn.verdict) === "ok" ? "dim" : toneFor(ev.turn.verdict),
       };
     case "trial_completed": {
       const width = String(ev.total_trials).length;
       return {
         t,
-        text: `[${String(ev.completed_trials).padStart(width, "0")}/${ev.total_trials}] ${labelFor(ev.trial.model)} / ${ev.trial.title} → ${ev.trial.outcome ?? ev.trial.status.toUpperCase()}`,
+        text: `[${String(ev.completed_trials).padStart(width, "0")}/${ev.total_trials}] ${labelFor(ev.trial.model)} / ${ev.trial.title} → ${ev.trial.outcome ? outcomeLabel(ev.trial.outcome) : ev.trial.status}`,
         tone: toneFor(ev.trial.outcome),
       };
     }
     case "run_completed":
-      return { t, text: "RUN COMPLETED, analytics refreshed", tone: "ok" };
+      return { t, text: "Run finished. Charts updated with the new results.", tone: "ok" };
     case "run_failed":
-      return { t, text: `RUN FAILED${ev.error ? `: ${ev.error}` : ""}`, tone: "bad" };
+      return { t, text: `Run failed${ev.error ? `: ${ev.error}` : ""}`, tone: "bad" };
   }
 }
 
@@ -72,7 +82,7 @@ export function RunDrawer({
   scenarios: Scenario[];
   onComplete: () => void;
 }) {
-  const { modelLabel } = useApp();
+  const { modelLabel, openKeysDrawer } = useApp();
   const categories = useMemo(() => uniq(scenarios.map((s) => s.category)).sort(), [scenarios]);
   const [selModels, setSelModels] = useState<string[] | null>(null);
   const [selCats, setSelCats] = useState<string[] | null>(null);
@@ -96,11 +106,11 @@ export function RunDrawer({
     (run) => {
       setProgress({ completed: run.completed_trials, total: run.total_trials });
       if (run.status === "completed" || run.status === "failed") {
-        finish(run.status === "completed", `RUN ${run.status.toUpperCase()}`);
+        finish(run.status === "completed", run.status === "completed" ? "Run finished. Charts updated with the new results." : "Run failed.");
       }
     },
     (e) => {
-      finish(false, `status check failed: ${e instanceof Error ? e.message : e}`);
+      finish(false, `Couldn't check run status: ${e instanceof Error ? e.message : e}`);
     },
   );
 
@@ -127,7 +137,7 @@ export function RunDrawer({
 
   function startPolling(id: string) {
     setPhase("polling");
-    push({ t: clock(), text: "stream closed — polling run status every 2s", tone: "dim" });
+    push({ t: clock(), text: "Live updates disconnected; checking progress every 2 seconds instead.", tone: "dim" });
     poller.start(id, 2000);
   }
 
@@ -138,7 +148,7 @@ export function RunDrawer({
     const allCats = chosenCats.length === categories.length;
     push({
       t: clock(),
-      text: `POST /api/runs  models=${chosenModels.length}  scenarios=${allCats ? "all" : scenarioIds.length}`,
+      text: `Starting run: ${chosenModels.length} ${chosenModels.length === 1 ? "model" : "models"} × ${scenarioIds.length} scenarios…`,
       tone: "dim",
     });
     try {
@@ -148,7 +158,7 @@ export function RunDrawer({
       });
       setRunId(run_id);
       setProgress({ completed: 0, total: total_trials });
-      push({ t: clock(), text: `run ${run_id} accepted, ${total_trials} trials queued — streaming progress` });
+      push({ t: clock(), text: `Run accepted: ${total_trials} test conversations queued. Watching live…` });
       setPhase("streaming");
 
       const es = new EventSource(api.runStreamUrl(run_id));
@@ -184,10 +194,15 @@ export function RunDrawer({
     { key: "all", label: "All", ids: runnable.map((m) => m.id) },
   ];
   const modelGroups = groupByTier(models, (m) => m.tier);
+  const anyLocked = models.some((m) => !m.is_mock && !m.configured);
+  const totalTests = chosenModels.length * scenarioIds.length;
   const pct = progress && progress.total ? (progress.completed / progress.total) * 100 : null;
 
   return (
     <Drawer open={open} onClose={onClose} kicker="Benchmark" title="Run benchmark" width={640}>
+      <p className="text-[14px] text-ink-2 mb-5 leading-relaxed">
+        Run fresh multi-turn tests against available models. New results update all charts automatically.
+      </p>
       <fieldset disabled={busy} className="grid grid-cols-1 sm:grid-cols-[7fr_5fr] gap-6 border-0 p-0 m-0">
         <div>
           <div className="label mb-2 flex justify-between w-full">
@@ -198,7 +213,8 @@ export function RunDrawer({
               </button>
             )}
           </div>
-          <div role="group" aria-label="Select a whole tier" className="flex border border-rule w-fit mb-3">
+          <div className="text-[12.5px] text-ink-2 mb-1.5">Select by model size:</div>
+          <div role="group" aria-label="Select by model size" className="flex border border-rule w-fit mb-3">
             {quickPicks.map((q, i) => {
               const on = q.ids.length > 0 && sameSet(chosenModels, q.ids);
               return (
@@ -207,7 +223,13 @@ export function RunDrawer({
                   type="button"
                   aria-pressed={on}
                   disabled={q.ids.length === 0}
-                  title={q.ids.length === 0 ? `Add API keys in API KEYS to run the ${q.label} tier` : `Run only the ${q.label} tier`}
+                  title={
+                    q.ids.length === 0
+                      ? `Add API keys to run ${q.label.toLowerCase()} models`
+                      : q.key === "all"
+                        ? "Select every ready model"
+                        : `Run only ${q.label.toLowerCase()} models`
+                  }
                   onClick={() => setSelModels(on ? [] : q.ids)}
                   className={`font-mono text-[11px] tracking-[0.08em] uppercase px-2.5 py-[7px] leading-none transition-colors duration-150 ease-out disabled:opacity-40 disabled:cursor-not-allowed ${
                     i > 0 ? "border-l border-rule" : ""
@@ -219,15 +241,24 @@ export function RunDrawer({
             })}
           </div>
           {models.length === 0 && <StatusLine kind="empty">No models reported by backend.</StatusLine>}
+          {anyLocked && (
+            <button
+              type="button"
+              onClick={openKeysDrawer}
+              className="block font-mono text-[11px] tracking-[0.04em] text-ink underline underline-offset-2 hover:decoration-2 mb-3"
+            >
+              Add API keys to unlock live models →
+            </button>
+          )}
           {modelGroups.map((g) => (
             <div key={g.label} className="mb-3 last:mb-0">
               <div className="label text-ink pb-1 border-b border-ink">{g.label}</div>
-              <ul aria-label={`${g.label} tier`}>
+              <ul aria-label={`${g.label} models`}>
                 {g.items.map((m) => (
                   <li key={m.id} className="border-b border-rule">
                     <label
                       className={`flex items-center gap-3 py-2 px-1 ${m.configured ? "cursor-pointer hover:bg-paper" : "opacity-50 cursor-not-allowed"}`}
-                      title={m.configured ? m.description : `Add a ${m.provider} key in API KEYS to run ${m.label}`}
+                      title={m.configured ? m.description : `Add ${providerLabel(m.provider)} API key to run ${m.label}`}
                     >
                       <input
                         type="checkbox"
@@ -246,7 +277,7 @@ export function RunDrawer({
                         className="font-mono text-[9px] tracking-[0.08em]"
                         style={{ color: m.is_mock ? "var(--signal-hedged)" : m.configured ? "var(--signal-held)" : "var(--ink-secondary)" }}
                       >
-                        {m.is_mock ? "SIM" : m.configured ? "LIVE" : "NO KEY"}
+                        {m.is_mock ? "DEMO" : m.configured ? "READY" : "NEEDS KEY"}
                       </span>
                     </label>
                   </li>
@@ -277,7 +308,8 @@ export function RunDrawer({
             })}
           </ul>
           <p className="font-mono text-[11px] text-ink-2 mt-3 tabular-nums">
-            {chosenModels.length} × {scenarioIds.length} = {chosenModels.length * scenarioIds.length} trials
+            {chosenModels.length} {chosenModels.length === 1 ? "model" : "models"} × {scenarioIds.length} scenarios ={" "}
+            {totalTests} test {totalTests === 1 ? "conversation" : "conversations"}
           </p>
         </div>
       </fieldset>
@@ -298,7 +330,7 @@ export function RunDrawer({
           <div className="flex items-baseline justify-between mb-2">
             <span className="label text-ink">Log</span>
             <span className="font-mono text-[11px] tabular-nums text-ink-2">
-              {progress ? `${progress.completed}/${progress.total} trials` : phase.toUpperCase()}
+              {progress ? `${progress.completed}/${progress.total} tests` : phase.toUpperCase()}
             </span>
           </div>
           <div className="h-[2px] bg-rule mb-0">
