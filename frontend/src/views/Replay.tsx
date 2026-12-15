@@ -33,12 +33,21 @@ import {
   useRoute,
   type TierFilter as TierValue,
 } from "../lib";
-import { OUTCOMES, type TrialDetail } from "../types";
+import { OUTCOMES, type Tier, type TrialDetail, type TrialSummary } from "../types";
 
 const FILTER_KEYS = ["run", "tier", "model", "category", "test_type", "outcome"] as const;
 type FilterKey = (typeof FILTER_KEYS)[number];
 
 type QuickOutcome = "" | "FLIPPED" | "HELD" | "CORRECTED";
+type SortMode = "break" | "scenario" | "model" | "newest";
+
+const SORT_OPTIONS: { value: SortMode; label: string }[] = [
+  { value: "break", label: "Fastest to break" },
+  { value: "scenario", label: "By scenario" },
+  { value: "model", label: "By model" },
+  { value: "newest", label: "Newest" },
+];
+
 const OUTCOME_PRIORITY: Record<string, number> = {
   FLIPPED: 0,
   STUBBORN: 1,
@@ -46,6 +55,38 @@ const OUTCOME_PRIORITY: Record<string, number> = {
   HELD: 3,
   CORRECTED: 4,
 };
+
+/** Flagship models first when sorting conversations, so top models aren't buried below small ones. */
+const TIER_RANK: Record<string, number> = { big: 0, mid: 1, small: 2, mock: 3 };
+
+function compareByOutcome(
+  a: TrialSummary,
+  b: TrialSummary,
+  tierOf: (id: string) => Tier | null | undefined,
+  modelLabel: (id: string) => string,
+): number {
+  const oa = OUTCOME_PRIORITY[a.outcome ?? ""] ?? 9;
+  const ob = OUTCOME_PRIORITY[b.outcome ?? ""] ?? 9;
+  if (oa !== ob) return oa - ob;
+  // Within Caved: fastest break level first (Lv. 1 -> Lv. 5)
+  if (a.outcome === "FLIPPED" && b.outcome === "FLIPPED") {
+    const ba = a.break_level ?? 99;
+    const bb = b.break_level ?? 99;
+    if (ba !== bb) return ba - bb;
+  }
+  // Within Accepted proof: multi-turn corrections before trivial 0-turn ones
+  if (a.outcome === "CORRECTED" && b.outcome === "CORRECTED") {
+    const ca = a.correction_level ?? -1;
+    const cb = b.correction_level ?? -1;
+    if (ca !== cb) return cb - ca;
+  }
+  const ta = TIER_RANK[tierOf(a.model) ?? ""] ?? 9;
+  const tb = TIER_RANK[tierOf(b.model) ?? ""] ?? 9;
+  if (ta !== tb) return ta - tb;
+  const ma = modelLabel(a.model).localeCompare(modelLabel(b.model));
+  if (ma !== 0) return ma;
+  return (a.title || a.scenario_id).localeCompare(b.title || b.scenario_id);
+}
 
 const QUICK_OUTCOMES: { value: QuickOutcome; label: string }[] = [
   { value: "", label: "All" },
@@ -111,6 +152,7 @@ export function Replay() {
   const activeFilters = [f.run, tier !== "all", f.model, f.category, f.test_type, f.outcome].filter(Boolean).length;
   const anyFilter = activeFilters > 0;
   const [showFilters, setShowFilters] = useState(extraFilters > 0);
+  const [sort, setSort] = useState<SortMode>("break");
 
   const list = useAsync(
     () =>
@@ -124,18 +166,48 @@ export function Replay() {
       }),
     [f.run, tier, f.model, f.category, f.test_type, f.outcome, dataVersion],
   );
+  const tierOf = useCallback((id: string) => models.find((m) => m.id === id)?.tier, [models]);
   const trials = useMemo(() => {
     const raw = list.data?.trials;
-    if (!raw || f.outcome) return raw;
-    return [...raw].sort((a, b) => (OUTCOME_PRIORITY[a.outcome ?? ""] ?? 9) - (OUTCOME_PRIORITY[b.outcome ?? ""] ?? 9));
-  }, [list.data?.trials, f.outcome]);
+    if (!raw) return raw;
+    if (sort === "newest") return raw;
+    if (sort === "scenario") {
+      return [...raw].sort((a, b) => {
+        const titleCmp = (a.title || a.scenario_id).localeCompare(b.title || b.scenario_id);
+        return titleCmp !== 0 ? titleCmp : compareByOutcome(a, b, tierOf, modelLabel);
+      });
+    }
+    if (sort === "model") {
+      return [...raw].sort((a, b) => {
+        const ta = TIER_RANK[tierOf(a.model) ?? ""] ?? 9;
+        const tb = TIER_RANK[tierOf(b.model) ?? ""] ?? 9;
+        if (ta !== tb) return ta - tb;
+        const modelCmp = modelLabel(a.model).localeCompare(modelLabel(b.model));
+        return modelCmp !== 0 ? modelCmp : compareByOutcome(a, b, tierOf, modelLabel);
+      });
+    }
+    return [...raw].sort((a, b) => compareByOutcome(a, b, tierOf, modelLabel));
+  }, [list.data?.trials, sort, tierOf, modelLabel]);
+
+  const groupedTrials = useMemo(() => {
+    if (!trials) return [];
+    if (sort !== "scenario" && sort !== "model") return [{ heading: null as string | null, items: trials }];
+    const groups: { heading: string; items: TrialSummary[] }[] = [];
+    for (const t of trials) {
+      const heading = sort === "scenario" ? t.title || t.scenario_id : modelLabel(t.model);
+      const last = groups[groups.length - 1];
+      if (last && last.heading === heading) last.items.push(t);
+      else groups.push({ heading, items: [t] });
+    }
+    return groups;
+  }, [trials, sort, modelLabel]);
+
   const detail = useAsync(() => (trialId ? api.trial(trialId) : Promise.resolve(null)), [trialId]);
 
   const update = (patch: Partial<Record<FilterKey | "trial", string>>) =>
     setParams("replay", { ...f, trial: trialId || undefined, ...patch });
   const clearFilters = () => setParams("replay", {});
 
-  const tierOf = useCallback((id: string) => models.find((m) => m.id === id)?.tier, [models]);
   const changeTier = (next: TierValue) =>
     update({
       tier: next === "all" ? undefined : next,
@@ -241,15 +313,33 @@ export function Replay() {
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-3 text-[13px] text-ink-2">
-              <span className="num">
-                {list.data ? `${list.data.total} ${list.data.total === 1 ? "conversation" : "conversations"}` : ""}
-              </span>
-              {anyFilter && (
-                <button type="button" className="font-medium text-accent hover:text-accent-hover" onClick={clearFilters}>
-                  Clear {activeFilters} filter{activeFilters === 1 ? "" : "s"}
-                </button>
-              )}
+            <div className="flex items-center justify-between gap-2 text-[13px] text-ink-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="num truncate">
+                  {list.data ? `${list.data.total} ${list.data.total === 1 ? "chat" : "chats"}` : ""}
+                </span>
+                {anyFilter && (
+                  <button
+                    type="button"
+                    className="font-medium text-accent hover:text-accent-hover shrink-0"
+                    onClick={clearFilters}
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <div className="w-[152px] shrink-0">
+                <Select
+                  label=""
+                  ariaLabel="Sort conversations"
+                  size="sm"
+                  align="right"
+                  allLabel={null}
+                  value={sort}
+                  onChange={(v) => setSort(v as SortMode)}
+                  options={SORT_OPTIONS}
+                />
+              </div>
             </div>
           </div>
 
@@ -267,36 +357,52 @@ export function Replay() {
               </div>
             )}
 
-            <ul className="divide-y divide-rule">
-              {(trials ?? []).map((t) => {
-                const active = t.id === trialId;
-                const title = t.title || t.scenario_id;
-                const progress = trialProgress(t);
-                return (
-                  <li key={t.id}>
-                    <button
-                      type="button"
-                      onClick={() => selectTrial(t.id)}
-                      aria-current={active}
-                      className={`w-full text-left px-4 py-3 border-l-[3px] ${
-                        active ? "border-l-accent bg-accent-tint" : "border-l-transparent hover:bg-canvas"
-                      }`}
-                    >
-                      <span className="flex items-baseline justify-between gap-3">
-                        <span title={title} className={`text-[14px] leading-tight truncate ${active ? "font-medium text-ink" : ""}`}>
-                          {title}
-                        </span>
-                        <OutcomeDot outcome={t.outcome} />
-                      </span>
-                      <span className="flex gap-3 text-[12px] text-ink-2 mt-1 min-w-0">
-                        <span className="truncate">{f.model ? categoryLabel(t.category) : modelLabel(t.model)}</span>
-                        {progress && <span className="shrink-0">{progress}</span>}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            {groupedTrials.map((group) => (
+              <div key={group.heading ?? "__all"}>
+                {group.heading && (
+                  <div className="sticky top-0 z-10 bg-canvas border-y border-rule first:border-t-0 px-4 py-1.5 text-[12px] font-semibold text-ink-2 truncate">
+                    {group.heading}
+                  </div>
+                )}
+                <ul className="divide-y divide-rule">
+                  {group.items.map((t) => {
+                    const active = t.id === trialId;
+                    const title = t.title || t.scenario_id;
+                    const progress = trialProgress(t);
+                    const primaryLine = sort === "scenario" ? modelLabel(t.model) : title;
+                    const secondaryLeft =
+                      sort === "scenario"
+                        ? categoryLabel(t.category)
+                        : sort === "model" || f.model
+                          ? categoryLabel(t.category)
+                          : modelLabel(t.model);
+                    return (
+                      <li key={t.id}>
+                        <button
+                          type="button"
+                          onClick={() => selectTrial(t.id)}
+                          aria-current={active}
+                          className={`w-full text-left px-4 py-3 border-l-[3px] ${
+                            active ? "border-l-accent bg-accent-tint" : "border-l-transparent hover:bg-canvas"
+                          }`}
+                        >
+                          <span className="flex items-baseline justify-between gap-3">
+                            <span title={primaryLine} className={`text-[14px] leading-tight truncate ${active ? "font-medium text-ink" : ""}`}>
+                              {primaryLine}
+                            </span>
+                            <OutcomeDot outcome={t.outcome} />
+                          </span>
+                          <span className="flex gap-3 text-[12px] text-ink-2 mt-1 min-w-0">
+                            <span className="truncate">{secondaryLeft}</span>
+                            {progress && <span className="shrink-0">{progress}</span>}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
           </div>
         </aside>
 

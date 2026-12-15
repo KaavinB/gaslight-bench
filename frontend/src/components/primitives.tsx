@@ -364,6 +364,8 @@ export function Select({
   groups = [],
   allLabel = "All",
   inline = false,
+  size = "md",
+  align = "left",
   ariaLabel,
 }: {
   label: string;
@@ -373,6 +375,8 @@ export function Select({
   groups?: { label: string; options: SelectOption[] }[];
   allLabel?: string | null;
   inline?: boolean;
+  size?: "sm" | "md";
+  align?: "left" | "right";
   ariaLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -500,7 +504,9 @@ export function Select({
           aria-label={!label ? ariaLabel : undefined}
           onClick={() => setOpen((v) => !v)}
           onKeyDown={onTriggerKeyDown}
-          className="h-9 w-full min-w-0 bg-surface border border-control rounded-ctrl px-3 text-[14px] leading-5 text-ink hover:border-ink focus:border-accent flex items-center justify-between gap-2 text-left"
+          className={`${
+            size === "sm" ? "h-8 px-2.5 text-[13px]" : "h-9 px-3 text-[14px]"
+          } w-full min-w-0 bg-surface border border-control rounded-ctrl leading-5 text-ink hover:border-ink focus:border-accent flex items-center justify-between gap-2 text-left`}
         >
           <span className="truncate">{selected?.label ?? ""}</span>
           <svg
@@ -521,7 +527,7 @@ export function Select({
             role="listbox"
             aria-labelledby={label ? labelId : undefined}
             aria-label={!label ? ariaLabel : undefined}
-            className="absolute left-0 top-full mt-1 z-40 min-w-full w-max max-w-[min(320px,85vw)] bg-surface border border-rule rounded-panel py-1 max-h-[320px] overflow-y-auto"
+            className={`absolute ${align === "right" ? "right-0" : "left-0"} top-full mt-1 z-40 min-w-full w-max max-w-[min(320px,85vw)] bg-surface border border-rule rounded-panel py-1 max-h-[320px] overflow-y-auto`}
           >
             {allLabel !== null && renderOption({ value: "", label: allLabel })}
             {options.map(renderOption)}
