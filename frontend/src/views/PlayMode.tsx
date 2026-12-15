@@ -21,7 +21,6 @@ import {
   scrollBehavior,
   signalColor,
   tacticLabel,
-  uniq,
   useApp,
 } from "../lib";
 import type { PlaySession, PressureTactic, Scenario } from "../types";
@@ -113,12 +112,19 @@ function VerdictBanner({
   );
 }
 
+type ModeFilter = "all" | "pushover" | "stubbornness";
+
+const MODE_OPTIONS: { value: ModeFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "pushover", label: "Bluff the AI" },
+  { value: "stubbornness", label: "Convince the AI" },
+];
+
 export function PlayMode() {
   const { models, scenarios, scenariosLoading, scenariosError, reloadScenarios, modelLabel, openKeysDrawer } = useApp();
-  const categories = useMemo(() => uniq(scenarios.map((s) => s.category)), [scenarios]);
   const modelGroups = useMemo(() => groupByTier(models, (m) => m.tier), [models]);
 
-  const [category, setCategory] = useState("all");
+  const [mode, setMode] = useState<ModeFilter>("all");
   const [scenarioId, setScenarioId] = useState("");
   const [model, setModel] = useState("");
 
@@ -130,7 +136,11 @@ export function PlayMode() {
   const [chip, setChip] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
-  const pool = category === "all" ? scenarios : scenarios.filter((s) => s.category === category);
+  const orderedScenarios = useMemo(
+    () => [...scenarios].sort((a, b) => (a.test_type === "pushover" ? 0 : 1) - (b.test_type === "pushover" ? 0 : 1)),
+    [scenarios],
+  );
+  const pool = mode === "all" ? orderedScenarios : orderedScenarios.filter((s) => s.test_type === mode);
   const scenario = session?.scenario ?? pool.find((s) => s.id === scenarioId) ?? pool[0];
   const orderedModels = modelGroups.flatMap((g) => g.items);
   const activeModel = model || (orderedModels.find((m) => m.configured || m.is_mock) ?? orderedModels[0])?.id || "";
@@ -196,7 +206,7 @@ export function PlayMode() {
 
     if (scenarios.length === 0) {
       return (
-        <div className="max-w-[1080px]">
+        <div>
           {header}
           <div className="bg-surface rounded-panel p-5 sm:p-6">
             {scenariosError ? (
@@ -213,27 +223,22 @@ export function PlayMode() {
       );
     }
 
-    const topicOptions = [
-      { value: "all", label: "All topics" },
-      ...categories.map((c) => ({ value: c, label: categoryLabel(c) })),
-    ];
-
     return (
-      <div className="max-w-[1080px]">
+      <div>
         {header}
 
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 mb-5">
           <SegmentedControl
-            ariaLabel="Filter scenarios by topic"
+            ariaLabel="Filter scenarios by mode"
             className="flex-wrap max-w-full"
-            options={topicOptions}
-            value={category}
-            onChange={(c) => {
-              setCategory(c);
+            options={MODE_OPTIONS}
+            value={mode}
+            onChange={(m) => {
+              setMode(m);
               setScenarioId("");
             }}
           />
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-[240px]">
             <Select
               inline
               label="Playing against"
@@ -337,7 +342,7 @@ export function PlayMode() {
   }
 
   return (
-    <div className="max-w-[1080px]">
+    <div>
       <PageHeader
         title={session.scenario.title}
         subtitle={`${modelLabel(session.model)} · ${modeLabel(session.scenario.test_type)}`}

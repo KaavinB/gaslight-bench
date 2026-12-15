@@ -62,7 +62,7 @@ const NEAR: { dx: number; dy: number; anchor: Anchor }[] = [
 ];
 
 /** Farther rings for crowded clusters; these labels get a hairline leader back to their dot. */
-const FAR: { dx: number; dy: number; anchor: Anchor }[] = [28, 44, 62, 84, 110, 140, 175, 215, 260].flatMap((r) =>
+const FAR: { dx: number; dy: number; anchor: Anchor }[] = [24, 34, 46, 60, 76, 96, 120, 150].flatMap((r) =>
   Array.from({ length: 36 }, (_, i) => {
     const a = (i * Math.PI) / 18;
     const cos = Math.cos(a);
@@ -140,9 +140,13 @@ type Layout = { placed: Record<string, LabelSpot>; collisions: number; leaderLen
  * that it moves outward to the nearest clear spot with a leader line; failing that it
  * takes the least-overlapping candidate.
  */
-function layoutInOrder(dots: Dot[], order: Dot[]): Layout {
+function layoutInOrder(dots: Dot[], order: Dot[], tx: number, ty: number): Layout {
   const around = (d: Dot, r: number): Box => ({ x0: d.cx - r, y0: d.cy - r, x1: d.cx + r, y1: d.cy + r });
   const dotClearance = dots.map((d) => around(d, DOT_CLEARANCE));
+  const axisGuards: Box[] = [
+    { x0: tx - 3, y0: M.top, x1: tx + 3, y1: M.top + PH },
+    { x0: M.left, y0: ty - 3, x1: M.left + PW, y1: ty + 3 },
+  ];
   const texts: Box[] = CORNERS.map(cornerBox);
   const leaders: Segment[] = [];
   const layout: Layout = { placed: {}, collisions: 0, leaderLength: 0 };
@@ -156,15 +160,17 @@ function layoutInOrder(dots: Dot[], order: Dot[]): Layout {
       const leader = rank >= NEAR.length ? leaderTo(d.cx, d.cy, box) : undefined;
       let collisions = [...dotClearance, ...texts, ...frame].reduce((sum, o) => sum + overlap(box, o), 0) * LABEL_HIT;
       collisions += leaders.filter((l) => segmentHitsBox(l, box)).length * LEADER_HIT;
+      const axisHit = axisGuards.reduce((sum, o) => sum + overlap(box, o), 0);
       if (leader) {
         collisions += [...otherDots, ...texts].filter((o) => segmentHitsBox(leader, o)).length * LEADER_HIT;
         collisions += leaders.filter((l) => segmentsCross(l, leader)).length * LEADER_HIT;
       }
-      const cost = collisions + (collisions > 0 ? 10000 : 0) + rank;
+      const distPenalty = leader ? Math.hypot(leader.x2 - leader.x1, leader.y2 - leader.y1) * 1.5 : 0;
+      const cost = collisions + (collisions > 0 ? 10000 : 0) + axisHit * 4 + distPenalty + rank;
       if (!best || cost < best.cost) {
         best = { spot: { x: d.cx + c.dx, y: d.cy + c.dy, anchor: c.anchor, leader }, box, collisions, cost };
       }
-      if (collisions === 0) break;
+      if (collisions === 0 && axisHit === 0 && !leader) break;
     }
     if (!best) continue;
     layout.placed[d.id] = best.spot;
@@ -184,7 +190,7 @@ function layoutInOrder(dots: Dot[], order: Dot[]): Layout {
  * dot orders (most crowded first, left to right, top to bottom and their reverses) and
  * keeps the layout with the fewest collisions, then the shortest total leader length.
  */
-export function placeLabels(dots: Dot[]): Record<string, LabelSpot> {
+export function placeLabels(dots: Dot[], tx = sx(50), ty = sy(50)): Record<string, LabelSpot> {
   const crowd = (d: Dot) => dots.filter((o) => Math.hypot(o.cx - d.cx, o.cy - d.cy) < CROWD_RADIUS).length;
   const sorted = (key: (d: Dot) => number) =>
     dots.map((d, i) => ({ d, i, k: key(d) })).sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.d);
@@ -199,7 +205,7 @@ export function placeLabels(dots: Dot[]): Record<string, LabelSpot> {
   ];
   let best: Layout | null = null;
   for (const order of orders) {
-    const layout = layoutInOrder(dots, order);
+    const layout = layoutInOrder(dots, order, tx, ty);
     if (
       !best ||
       layout.collisions < best.collisions ||
@@ -239,8 +245,8 @@ export function QuadrantPlot({
   const tx = sx(thresholds.backbone);
   const ty = sy(thresholds.adaptability);
   const spots = useMemo(
-    () => placeLabels(points.map((p) => ({ id: p.model, cx: sx(p.backbone_score), cy: sy(p.adaptability_score), text: labelFor(p.model) }))),
-    [points, labelFor],
+    () => placeLabels(points.map((p) => ({ id: p.model, cx: sx(p.backbone_score), cy: sy(p.adaptability_score), text: labelFor(p.model) })), tx, ty),
+    [points, labelFor, tx, ty],
   );
 
   return (

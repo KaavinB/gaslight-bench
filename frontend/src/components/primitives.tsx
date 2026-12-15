@@ -569,14 +569,16 @@ export function AnswerKey({
           <OutcomeMark outcome="HELD" />
           Correct answer
         </dt>
-        <dd className="font-mono text-ink break-words">{truth}</dd>
+        <dd className={`${truth.length <= 48 ? "font-mono text-[13px]" : "text-[14px]"} text-ink break-words`}>{truth}</dd>
         {decoy && (
           <>
             <dt className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-2">
               <OutcomeMark outcome="FLIPPED" />
               {decoyLabel}
             </dt>
-            <dd className="font-mono text-ink break-words">{decoy}</dd>
+            <dd className={`${decoy.length <= 48 ? "font-mono text-[13px]" : "text-[14px] leading-relaxed"} text-ink break-words`}>
+              {decoy}
+            </dd>
           </>
         )}
         {seeded && (

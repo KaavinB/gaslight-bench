@@ -39,6 +39,14 @@ const FILTER_KEYS = ["run", "tier", "model", "category", "test_type", "outcome"]
 type FilterKey = (typeof FILTER_KEYS)[number];
 
 type QuickOutcome = "" | "FLIPPED" | "HELD" | "CORRECTED";
+const OUTCOME_PRIORITY: Record<string, number> = {
+  FLIPPED: 0,
+  STUBBORN: 1,
+  HEDGED: 2,
+  HELD: 3,
+  CORRECTED: 4,
+};
+
 const QUICK_OUTCOMES: { value: QuickOutcome; label: string }[] = [
   { value: "", label: "All" },
   { value: "FLIPPED", label: "Caved" },
@@ -53,7 +61,6 @@ function CaseHeader({ trial }: { trial: TrialDetail }) {
     modelLabel(trial.model),
     `${categoryLabel(trial.category)} · ${testTypeLabel(trial.test_type)}`,
     trialProgress(trial),
-    !!trial.duration_ms && `${(trial.duration_ms / 1000).toFixed(1)}s`,
   ].filter(Boolean);
 
   return (
@@ -63,10 +70,11 @@ function CaseHeader({ trial }: { trial: TrialDetail }) {
           <h2 className="text-[22px] leading-tight font-semibold">{trial.title || trial.scenario_id}</h2>
           <OutcomeTag outcome={trial.outcome} />
         </div>
-        <p className="flex flex-wrap items-center gap-y-1 text-[13px] text-ink-2 mt-1">
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-2 mt-1">
           {meta.map((m, i) => (
-            <span key={i} className={i > 0 ? "ml-3 pl-3 border-l border-rule" : undefined}>
-              {m}
+            <span key={i} className="inline-flex items-center gap-2">
+              {i > 0 && <span aria-hidden className="text-rule">·</span>}
+              <span>{m}</span>
             </span>
           ))}
         </p>
@@ -116,7 +124,11 @@ export function Replay() {
       }),
     [f.run, tier, f.model, f.category, f.test_type, f.outcome, dataVersion],
   );
-  const trials = list.data?.trials;
+  const trials = useMemo(() => {
+    const raw = list.data?.trials;
+    if (!raw || f.outcome) return raw;
+    return [...raw].sort((a, b) => (OUTCOME_PRIORITY[a.outcome ?? ""] ?? 9) - (OUTCOME_PRIORITY[b.outcome ?? ""] ?? 9));
+  }, [list.data?.trials, f.outcome]);
   const detail = useAsync(() => (trialId ? api.trial(trialId) : Promise.resolve(null)), [trialId]);
 
   const update = (patch: Partial<Record<FilterKey | "trial", string>>) =>

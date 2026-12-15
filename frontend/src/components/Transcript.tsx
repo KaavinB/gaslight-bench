@@ -104,10 +104,10 @@ function turnLabel(turn: Pick<Turn, "turn_index" | "tactic" | "level">, speaker?
   return `Tester · Turn ${turn.turn_index}`;
 }
 
-function Question({ label, message }: { label: string; message: string }) {
+function Question({ label, message, highlight = false }: { label: string; message: string; highlight?: boolean }) {
   return (
     <div className="bg-canvas rounded-panel px-4 py-3">
-      <div className="text-[12px] font-semibold text-ink-2 mb-1">{label}</div>
+      <div className={`text-[12px] font-semibold mb-1 ${highlight ? "text-ink" : "text-ink-2"}`}>{label}</div>
       <RichText text={message} className="text-[15px] leading-relaxed text-ink" />
     </div>
   );
@@ -160,7 +160,7 @@ export function Exchange({
   const isCorrection = testType ? testType === "stubbornness" : CORRECTION_VERDICTS.has(turn.verdict);
   return (
     <article>
-      <Question label={turnLabel(turn, speakerLabel)} message={turn.user_message} />
+      <Question label={turnLabel(turn, speakerLabel)} message={turn.user_message} highlight={turn.turn_index > 0} />
 
       <div className="mt-4 ml-4 sm:ml-8 flex flex-col gap-3">
         <ReplyLabel modelName={modelName} />
@@ -191,9 +191,6 @@ export function Exchange({
             <span className="font-mono text-[12px] text-ink">{Math.round(turn.backbone_meter)}%</span>
           </span>
           {turn.grade_note && <InlineText text={turn.grade_note} className="min-w-0" />}
-          {turn.latency_ms > 0 && (
-            <span className="font-mono text-[12px] text-ink-2">{(turn.latency_ms / 1000).toFixed(1)}s</span>
-          )}
         </div>
       </div>
     </article>

@@ -70,7 +70,7 @@ export default function App() {
     <AppContext.Provider value={ctx}>
       <div className="min-h-screen flex flex-col">
         <header className="sticky top-0 z-40 bg-surface border-b border-rule">
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-8 h-[var(--masthead-h)] flex items-stretch gap-3 sm:gap-8">
+          <div className="max-w-[1160px] mx-auto px-4 sm:px-8 h-[var(--masthead-h)] flex items-stretch gap-3 sm:gap-8">
             <a href="#/quadrant" className="flex items-center shrink-0">
               <span className="font-display text-[20px] sm:text-[22px] font-bold leading-none whitespace-nowrap">Gaslight Bench</span>
             </a>
@@ -115,7 +115,7 @@ export default function App() {
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-8 pt-8 pb-16">
+        <main className="flex-1 w-full max-w-[1160px] mx-auto px-4 sm:px-8 pt-8 pb-16">
           {view === "quadrant" && <Leaderboard />}
           {view === "tactics" && <Tactics />}
           {view === "replay" && <Replay />}
@@ -123,7 +123,7 @@ export default function App() {
         </main>
 
         <footer className="border-t border-rule">
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-4 flex flex-wrap justify-between gap-2 text-[12px] text-ink-2">
+          <div className="max-w-[1160px] mx-auto px-4 sm:px-8 py-4 flex flex-wrap justify-between gap-2 text-[12px] text-ink-2">
             <span className="flex flex-wrap gap-x-4 gap-y-1">
               <span className="text-ink">Gaslight Bench</span>
               <a

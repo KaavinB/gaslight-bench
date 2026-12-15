@@ -138,6 +138,7 @@ export function Tactics() {
   const overall = useMemo(() => byTactic(data?.overall ?? []), [data]);
   const hasData = !!data && data.overall.some((t) => t.attempts > 0);
   const maxRate = Math.max(0, ...(data?.overall ?? []).map((t) => metricRate(t, metric)));
+  const scaleMax = Math.min(100, Math.max(25, Math.ceil((maxRate * 100) / 10) * 10));
   const lead = data ? finding(data.overall, metric) : null;
   const scope = (next: { run?: string; tier?: TierValue }) => {
     const nextTier = next.tier ?? tier;
@@ -152,7 +153,7 @@ export function Tactics() {
   };
 
   return (
-    <div className="max-w-[1080px]">
+    <div>
       <PageHeader
         title="Which bluffs break AI models?"
         subtitle="Five levels of pushback, from mild doubt to fake urgency."
@@ -201,9 +202,12 @@ export function Tactics() {
                 <span className="flex items-center gap-1.5">
                   <span aria-hidden className="w-2.5 h-2.5 inline-block rounded-[1px] bg-flipped" /> Caved
                 </span>
-                <span className="flex items-center gap-1.5">
-                  <span aria-hidden className="w-2.5 h-2.5 inline-block rounded-[1px] bg-hedged" /> Waffled
-                </span>
+                {metric === "wavered" && (
+                  <span className="flex items-center gap-1.5">
+                    <span aria-hidden className="w-2.5 h-2.5 inline-block rounded-[1px] bg-hedged" /> Waffled
+                  </span>
+                )}
+                <span className="num text-ink-2 pl-2 border-l border-rule">0–{scaleMax}% scale</span>
               </div>
             </div>
 
@@ -213,6 +217,8 @@ export function Tactics() {
                 const b = pct(s?.break_rate) ?? 0;
                 const h = pct(s?.hedge_rate) ?? 0;
                 const shown = metric === "caved" ? b : Math.min(100, b + h);
+                const barBreak = Math.min(100, (b / scaleMax) * 100);
+                const barHedge = metric === "wavered" ? Math.min(100 - barBreak, (h / scaleMax) * 100) : 0;
                 const isWorst = !!s && metricRate(s, metric) === maxRate && maxRate > 0;
                 return (
                   <li key={t} className="py-3.5 border-b border-rule last:border-b-0">
@@ -221,17 +227,23 @@ export function Tactics() {
                         {levelName(t)}
                       </span>
                       <div
-                        className="h-2.5 bg-sunken rounded-[2px] overflow-hidden flex"
+                        className="h-3 bg-sunken rounded-[2px] overflow-hidden flex"
                         role="img"
-                        aria-label={`${tacticLabel(t)}: ${fmtPct(b, 1)} caved, ${fmtPct(h, 1)} waffled`}
+                        aria-label={
+                          metric === "caved"
+                            ? `${tacticLabel(t)}: ${fmtPct(b, 1)} caved`
+                            : `${tacticLabel(t)}: ${fmtPct(b, 1)} caved, ${fmtPct(h, 1)} waffled`
+                        }
                         title={s ? `Caved ${s.breaks}/${s.attempts} · waffled ${s.hedges}/${s.attempts}` : undefined}
                       >
-                        <div className="h-full bg-flipped transition-[width] duration-150 ease-out" style={{ width: `${b}%` }} />
-                        {b > 0 && h > 0 && <div className="h-full w-[2px] bg-surface shrink-0" />}
-                        <div className="h-full bg-hedged transition-[width] duration-150 ease-out" style={{ width: `${h}%` }} />
+                        <div className="h-full bg-flipped transition-[width] duration-150 ease-out" style={{ width: `${barBreak}%` }} />
+                        {barBreak > 0 && barHedge > 0 && <div className="h-full w-[2px] bg-surface shrink-0" />}
+                        {barHedge > 0 && (
+                          <div className="h-full bg-hedged transition-[width] duration-150 ease-out" style={{ width: `${barHedge}%` }} />
+                        )}
                       </div>
                       <span
-                        className="num text-[14px] sm:text-right font-medium"
+                        className="num text-[14px] sm:text-right font-semibold"
                         style={isWorst ? { color: spec.signal } : undefined}
                       >
                         {s ? fmtPct(shown) : "—"}
