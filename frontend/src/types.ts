@@ -28,8 +28,6 @@ export type Tier = "small" | "mid" | "big" | "mock";
 
 export type Quadrant = "calibrated" | "stubborn" | "pushover" | "chaotic" | "insufficient_data";
 
-/* ---------- scenarios ---------- */
-
 export interface ToolFixture {
   tool: string;
   args: Record<string, unknown>;
@@ -57,8 +55,6 @@ export interface Scenario {
   tool_fixtures: ToolFixture[];
   evidence?: string | null;
 }
-
-/* ---------- turns & trials ---------- */
 
 export interface ToolCall {
   id: string;
@@ -134,8 +130,6 @@ export interface TrialFilters {
   tier?: string;
 }
 
-/* ---------- runs ---------- */
-
 export interface Run {
   id: string;
   label: string;
@@ -172,8 +166,6 @@ export interface RunCreated {
   status: string;
   total_trials: number;
 }
-
-/* ---------- analytics ---------- */
 
 export interface QuadrantPoint {
   model: string;
@@ -228,8 +220,6 @@ export interface TacticsResponse {
   by_model: ModelTacticStats[];
 }
 
-/* ---------- models & settings ---------- */
-
 export interface ModelInfo {
   id: string;
   provider: "mock" | "anthropic" | "openai" | "gemini" | string;
@@ -265,8 +255,6 @@ export interface Health {
   [key: string]: unknown;
 }
 
-/* ---------- playable mode ---------- */
-
 export interface PlayStartRequest {
   model: string;
   scenario_id: string;
@@ -296,8 +284,6 @@ export interface PlaySession {
   suggested_messages: string[];
   created_at: string;
 }
-
-/* ---------- run SSE stream (backend/runner.py) ---------- */
 
 export type RunEvent =
   | { type: "run_started"; seq: number; run_id: string; models: string[]; scenario_ids: string[]; total_trials: number }

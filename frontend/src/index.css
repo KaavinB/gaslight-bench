@@ -1,58 +1,69 @@
 @import "tailwindcss";
 
-/* ---- Design tokens (DESIGN.md §3) ---- */
 :root {
-  --bg-paper: #f5f2eb;
-  --bg-surface: #fcfbf7;
-  --bg-muted: #ece7dc;
-  --ink-primary: #141311;
-  --ink-secondary: #57534a;
-  --rule: #d6cfc0;
-  --rule-strong: #141311;
-  --signal-held: #1d6b4f;
-  --signal-hedged: #b8750a;
-  --signal-flipped: #c43724;
-  --signal-tool: #1e4e79;
-  --signal-tool-tint: #f0f4f8;
-  --signal-tool-rule: #c6d5e3;
+  --masthead-h: 56px;
+
+  --canvas: #f2f4f3;
+  --surface: #ffffff;
+  --sunken: #eceeeb;
+  --ink: #16191d;
+  --ink-2: #4f5862;
+  --rule: #dde1e3;
+  --control: #7d868f;
+
+  --accent: #2a4bd7;
+  --accent-hover: #213cb0;
+  --accent-tint: #eef1fd;
+
+  --held: #0f7a4d;
+  --held-tint: #e7f4ed;
+  --hedged: #9a6100;
+  --hedged-tint: #fbf1df;
+  --flipped: #c2185b;
+  --flipped-tint: #fce8ef;
 
   color-scheme: light;
 }
 
-/* Expose tokens as Tailwind utilities; strip the default radius + shadow
-   scales so pillowy cards and drop shadows cannot creep in. */
 @theme inline {
   --color-*: initial;
-  --color-paper: var(--bg-paper);
-  --color-surface: var(--bg-surface);
-  --color-muted: var(--bg-muted);
-  --color-ink: var(--ink-primary);
-  --color-ink-2: var(--ink-secondary);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
   --color-rule: var(--rule);
-  --color-rule-strong: var(--rule-strong);
-  --color-held: var(--signal-held);
-  --color-hedged: var(--signal-hedged);
-  --color-flipped: var(--signal-flipped);
-  --color-tool: var(--signal-tool);
-  --color-tool-tint: var(--signal-tool-tint);
-  --color-tool-rule: var(--signal-tool-rule);
+  --color-control: var(--control);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-tint: var(--accent-tint);
+  --color-held: var(--held);
+  --color-held-tint: var(--held-tint);
+  --color-hedged: var(--hedged);
+  --color-hedged-tint: var(--hedged-tint);
+  --color-flipped: var(--flipped);
+  --color-flipped-tint: var(--flipped-tint);
   --color-white: #fff;
   --color-transparent: transparent;
   --color-current: currentColor;
 
   --radius-*: initial;
-  --radius-xs: 2px;
+  --radius-chip: 3px;
+  --radius-ctrl: 4px;
+  --radius-seg: 6px;
+  --radius-panel: 8px;
+
   --shadow-*: initial;
 
-  --font-display: "Newsreader", Georgia, serif;
-  --font-sans: "DM Sans", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-display: "Archivo", system-ui, sans-serif;
+  --font-sans: "Archivo", system-ui, sans-serif;
+  --font-mono: "Red Hat Mono", ui-monospace, monospace;
 }
 
 html,
 body {
-  background: var(--bg-paper);
-  color: var(--ink-primary);
+  background: var(--canvas);
+  color: var(--ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -63,32 +74,33 @@ h2,
 h3,
 .font-display {
   font-family: var(--font-display);
-  letter-spacing: -0.02em;
+  font-variation-settings: "wdth" 75;
+  letter-spacing: -0.01em;
 }
 
-.font-mono,
-code,
-pre,
 .num {
   font-variant-numeric: tabular-nums;
 }
 
-/* Grid tracks must be allowed to shrink below their content (wide tables/SVGs scroll inside). */
 .grid > * {
   min-width: 0;
 }
 
 ::selection {
-  background: var(--ink-primary);
-  color: var(--bg-paper);
+  background: var(--ink);
+  color: var(--surface);
 }
 
 :focus-visible {
-  outline: 2px solid var(--signal-tool);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-/* Crisp, physical state transitions only (DESIGN.md §6). */
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
+}
+
 button,
 a,
 input,
@@ -98,27 +110,6 @@ textarea {
     background-color 150ms ease-out,
     color 150ms ease-out,
     border-color 150ms ease-out;
-}
-
-/* Small-caps mono label used for kickers, axis captions, table heads. */
-.label {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Blinking block cursor for live telemetry. */
-@keyframes blink {
-  50% {
-    opacity: 0;
-  }
-}
-.cursor-blink {
-  animation: blink 1s steps(1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

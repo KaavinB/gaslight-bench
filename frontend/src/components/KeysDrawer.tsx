@@ -47,75 +47,83 @@ export function KeysDrawer({
   }
 
   return (
-    <Drawer open={open} onClose={onClose} kicker="Settings" title="API keys" width={480}>
-      <div
-        className="border px-4 py-3 mb-6 font-mono text-[12px] flex items-center gap-3"
-        style={{
-          borderColor: mockMode ? "var(--signal-hedged)" : "var(--signal-held)",
-          color: mockMode ? "var(--signal-hedged)" : "var(--signal-held)",
-        }}
-      >
-        <span
-          aria-hidden
-          className="inline-block w-2 h-2 shrink-0"
-          style={{ background: mockMode ? "var(--signal-hedged)" : "var(--signal-held)" }}
-        />
+    <Drawer open={open} onClose={onClose} title="API keys" width={480}>
+      <section className="flex flex-col gap-4">
         {mockMode ? (
-          <span>
-            <b className="tracking-[0.08em]">SANDBOX MODE</b>
-            <span className="text-ink-2"> — no provider keys set; running built-in benchmark personas.</span>
-          </span>
+          <div className="bg-hedged-tint rounded-panel px-4 py-3 text-[14px] leading-relaxed">
+            <p className="font-semibold text-hedged">Sandbox</p>
+            <p className="text-ink mt-0.5">No provider keys are set, so runs use the built-in benchmark personas.</p>
+          </div>
         ) : (
-          <b className="tracking-[0.08em]">LIVE — at least one provider configured</b>
+          <div className="bg-held-tint rounded-panel px-4 py-3 text-[14px] leading-relaxed">
+            <p className="font-semibold text-held">Live</p>
+            <p className="text-ink mt-0.5">At least one provider is configured.</p>
+          </div>
         )}
-      </div>
+        <p className="text-[14px] text-ink-2 leading-relaxed">
+          {isHosted
+            ? "Keys stay in this browser tab (sessionStorage) and ride along as headers on each request. The hosted backend never stores them, and closing the tab forgets them."
+            : "Keys are sent once to the local backend and held in its process memory."}{" "}
+          Leave a field blank to keep the current value.
+        </p>
+      </section>
 
-      <p className="text-[14px] text-ink-2 mb-6 leading-relaxed">
-        {isHosted
-          ? "Keys stay in this browser tab (sessionStorage) and ride along as headers on each request; the hosted backend never stores them. Closing the tab forgets them."
-          : "Keys are sent once to the local backend and held in its process memory."}{" "}
-        Leave a field blank to keep the current value.
-      </p>
-
-      <div className="flex flex-col">
+      <section className="flex flex-col">
         {FIELDS.map((f) => {
           const configured = saved[f.key] ?? models.some((m) => m.provider === f.key && m.configured);
+          const inputId = `key-${f.key}`;
           return (
-            <label key={f.key} className="py-4 border-t border-rule flex flex-col gap-2">
-              <div className="flex items-baseline justify-between">
-                <span className="font-display text-[20px]">{f.vendor}</span>
-                <span
-                  className="font-mono text-[10px] tracking-[0.08em]"
-                  style={{ color: configured ? "var(--signal-held)" : "var(--ink-secondary)" }}
-                >
-                  {configured ? "● CONFIGURED" : "○ NOT SET"}
-                </span>
+            <div key={f.key} className="py-4 border-t border-rule first:border-t-0 first:pt-0 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-3">
+                <label htmlFor={inputId} className="text-[15px] font-semibold text-ink">
+                  {f.vendor}
+                </label>
+                <KeyStatus configured={configured} />
               </div>
-              <span className="label">{f.env}</span>
+              <span className="font-mono text-[12px] text-ink-2">{f.env}</span>
               <input
+                id={inputId}
                 type="password"
                 autoComplete="off"
                 spellCheck={false}
-                placeholder={configured ? "•••••••• (set)" : "paste key"}
+                placeholder={configured ? "Set (paste to replace)" : "Paste key"}
                 value={values[f.key] ?? ""}
                 onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
-                className="bg-paper border border-rule focus:border-ink px-3 py-2 font-mono text-[13px] outline-none"
+                className="bg-surface border border-control rounded-ctrl px-3 py-2 font-mono text-[13px] text-ink hover:border-ink focus:border-accent"
               />
-            </label>
+            </div>
           );
         })}
-      </div>
+      </section>
 
-      <div className="border-t border-ink pt-4 flex items-center justify-between gap-4">
+      <section className="border-t border-rule pt-4 flex items-center justify-between gap-4">
         <div className="min-w-0">
-          {state.kind === "saving" && <StatusLine kind="loading">Saving keys</StatusLine>}
+          {state.kind === "saving" && <StatusLine kind="loading">Saving keys…</StatusLine>}
           {state.kind === "saved" && <StatusLine>Saved.</StatusLine>}
           {state.kind === "error" && <StatusLine kind="error">{state.msg}</StatusLine>}
         </div>
-        <Button variant="solid" disabled={!dirty || state.kind === "saving"} onClick={save}>
+        <Button variant="primary" disabled={!dirty || state.kind === "saving"} onClick={save}>
           Save keys
         </Button>
-      </div>
+      </section>
     </Drawer>
+  );
+}
+
+function KeyStatus({ configured }: { configured: boolean }) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 text-[13px] font-medium ${configured ? "text-held" : "text-ink-2"}`}>
+      <svg viewBox="0 0 12 12" width={12} height={12} aria-hidden>
+        {configured ? (
+          <>
+            <circle cx={6} cy={6} r={6} fill="currentColor" />
+            <path d="M3.5 6.2l1.7 1.7 3.3-3.6" fill="none" stroke="var(--surface)" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+          </>
+        ) : (
+          <circle cx={6} cy={6} r={5.25} fill="none" stroke="currentColor" strokeWidth={1.5} />
+        )}
+      </svg>
+      {configured ? "Configured" : "Not set"}
+    </span>
   );
 }

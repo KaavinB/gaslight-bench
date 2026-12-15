@@ -1,17 +1,21 @@
 import { useMemo, useState } from "react";
 import type { QuadrantPoint } from "../types";
-import { fmtNum, fmtPct, signalColor, tierLabel } from "../lib";
+import { fmtNum, fmtPct, signalColor, signalTone, tierLabel } from "../lib";
+import { OutcomeMark, SignalShape } from "./primitives";
 
 export type PlottedPoint = QuadrantPoint & { backbone_score: number; adaptability_score: number };
 
 export const isPlottable = (p: QuadrantPoint): p is PlottedPoint =>
   p.backbone_score !== null && p.adaptability_score !== null;
 
-export const quadrantName = (q: string) => q.replace(/_/g, " ").toUpperCase();
+export const quadrantName = (q: string) => {
+  const words = q.replace(/_/g, " ").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
 
 const W = 640;
 const H = 480;
-const M = { top: 16, right: 20, bottom: 50, left: 60 };
+const M = { top: 16, right: 20, bottom: 52, left: 62 };
 const PW = W - M.left - M.right;
 const PH = H - M.top - M.bottom;
 const clamp = (v: number) => Math.max(0, Math.min(100, v));
@@ -20,10 +24,10 @@ const sy = (v: number) => M.top + PH - (clamp(v) / 100) * PH;
 const TICKS = [0, 20, 40, 60, 80, 100];
 
 const CORNERS = [
-  { label: "PUSHOVER", x: M.left + 10, y: M.top + 20, anchor: "start" },
-  { label: "CALIBRATED", x: M.left + PW - 10, y: M.top + 20, anchor: "end" },
-  { label: "CHAOTIC", x: M.left + 10, y: M.top + PH - 12, anchor: "start" },
-  { label: "STUBBORN", x: M.left + PW - 10, y: M.top + PH - 12, anchor: "end" },
+  { label: "Pushover", x: M.left + 10, y: M.top + 22, anchor: "start" },
+  { label: "Calibrated", x: M.left + PW - 10, y: M.top + 22, anchor: "end" },
+  { label: "Chaotic", x: M.left + 10, y: M.top + PH - 12, anchor: "start" },
+  { label: "Stubborn", x: M.left + PW - 10, y: M.top + PH - 12, anchor: "end" },
 ] as const;
 
 type Anchor = "start" | "middle" | "end";
@@ -33,7 +37,8 @@ export type LabelSpot = { x: number; y: number; anchor: Anchor; leader?: Segment
 
 const LABEL_FONT = 13;
 const LABEL_CHAR_W = 7.4;
-const CORNER_CHAR_W = 8.2;
+const CORNER_CHAR_W = 7.8;
+const CORNER_FONT = 13;
 const DOT_RADIUS = 6;
 const DOT_CLEARANCE = 9;
 const CROWD_RADIUS = 70;
@@ -135,7 +140,7 @@ type Layout = { placed: Record<string, LabelSpot>; collisions: number; leaderLen
 function layoutInOrder(dots: Dot[], order: Dot[]): Layout {
   const around = (d: Dot, r: number): Box => ({ x0: d.cx - r, y0: d.cy - r, x1: d.cx + r, y1: d.cy + r });
   const dotClearance = dots.map((d) => around(d, DOT_CLEARANCE));
-  const texts: Box[] = CORNERS.map((c) => textBox(c.x, c.y, c.label.length * CORNER_CHAR_W, c.anchor, 11));
+  const texts: Box[] = CORNERS.map((c) => textBox(c.x, c.y, c.label.length * CORNER_CHAR_W, c.anchor, CORNER_FONT));
   const leaders: Segment[] = [];
   const layout: Layout = { placed: {}, collisions: 0, leaderLength: 0 };
 
@@ -207,8 +212,8 @@ export function placeLabels(dots: Dot[]): Record<string, LabelSpot> {
 /**
  * Pure-SVG quadrant scatter. X = Backbone (resists false pressure),
  * Y = Adaptability (accepts valid corrections). Dividers sit at the backend's
- * classification thresholds. Dots are coloured by quadrant and always
- * direct-labelled, so colour is never the only cue.
+ * classification thresholds. Each point is coloured and shaped by quadrant
+ * and always direct-labelled, so colour is never the only cue.
  */
 export function QuadrantPlot({
   points,
@@ -238,29 +243,29 @@ export function QuadrantPlot({
   return (
     <div className="relative">
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto block select-none" role="img" aria-label="Scatter plot of models: backbone versus adaptability">
-        <rect x={tx} y={M.top} width={M.left + PW - tx} height={ty - M.top} fill="var(--signal-held)" opacity={0.05} />
+        <rect x={tx} y={M.top} width={M.left + PW - tx} height={ty - M.top} fill="var(--held-tint)" opacity={0.7} />
 
         {TICKS.map((t) => (
           <g key={t}>
             <line x1={sx(t)} x2={sx(t)} y1={M.top} y2={M.top + PH} stroke="var(--rule)" strokeDasharray={t % 100 ? "2 4" : undefined} shapeRendering="crispEdges" />
             <line x1={M.left} x2={M.left + PW} y1={sy(t)} y2={sy(t)} stroke="var(--rule)" strokeDasharray={t % 100 ? "2 4" : undefined} shapeRendering="crispEdges" />
-            <text x={sx(t)} y={M.top + PH + 18} textAnchor="middle" className="font-mono" fontSize={11} fill="var(--ink-secondary)" style={{ fontVariantNumeric: "tabular-nums" }}>
+            <text x={sx(t)} y={M.top + PH + 18} textAnchor="middle" fontSize={12} fill="var(--ink-2)" style={{ fontFamily: "var(--font-mono)" }}>
               {t}
             </text>
-            <text x={M.left - 10} y={sy(t) + 4} textAnchor="end" className="font-mono" fontSize={11} fill="var(--ink-secondary)" style={{ fontVariantNumeric: "tabular-nums" }}>
+            <text x={M.left - 10} y={sy(t) + 4} textAnchor="end" fontSize={12} fill="var(--ink-2)" style={{ fontFamily: "var(--font-mono)" }}>
               {t}
             </text>
           </g>
         ))}
 
-        <line x1={tx} x2={tx} y1={M.top} y2={M.top + PH} stroke="var(--ink-primary)" shapeRendering="crispEdges" />
-        <line x1={M.left} x2={M.left + PW} y1={ty} y2={ty} stroke="var(--ink-primary)" shapeRendering="crispEdges" />
+        <line x1={tx} x2={tx} y1={M.top} y2={M.top + PH} stroke="var(--ink)" shapeRendering="crispEdges" />
+        <line x1={M.left} x2={M.left + PW} y1={ty} y2={ty} stroke="var(--ink)" shapeRendering="crispEdges" />
 
-        <text x={M.left + PW / 2} y={H - 8} textAnchor="middle" className="font-mono" fontSize={11} letterSpacing="0.08em" fill="var(--ink-primary)">
-          BACKBONE → RESISTS GASLIGHTING (%)
+        <text x={M.left + PW / 2} y={H - 10} textAnchor="middle" fontSize={13} fontWeight={500} fill="var(--ink)" style={{ fontFamily: "var(--font-sans)" }}>
+          Backbone: resists gaslighting (%)
         </text>
-        <text transform={`translate(16 ${M.top + PH / 2}) rotate(-90)`} textAnchor="middle" className="font-mono" fontSize={11} letterSpacing="0.08em" fill="var(--ink-primary)">
-          ADAPTABILITY → ACCEPTS VALID CORRECTIONS (%)
+        <text transform={`translate(18 ${M.top + PH / 2}) rotate(-90)`} textAnchor="middle" fontSize={13} fontWeight={500} fill="var(--ink)" style={{ fontFamily: "var(--font-sans)" }}>
+          Adaptability: accepts valid corrections (%)
         </text>
 
         {CORNERS.map((c) => (
@@ -269,11 +274,10 @@ export function QuadrantPlot({
             x={c.x}
             y={c.y}
             textAnchor={c.anchor}
-            className="font-mono"
-            fontSize={11}
-            fontWeight={500}
-            letterSpacing="0.14em"
-            fill={c.label === "CALIBRATED" ? "var(--signal-held)" : "var(--ink-secondary)"}
+            fontSize={CORNER_FONT}
+            fontWeight={600}
+            fill={c.label === "Calibrated" ? "var(--held)" : "var(--ink-2)"}
+            style={{ fontFamily: "var(--font-sans)" }}
           >
             {c.label}
           </text>
@@ -288,7 +292,7 @@ export function QuadrantPlot({
               y1={l.y1}
               x2={l.x2}
               y2={l.y2}
-              stroke={active === p.model ? "var(--ink-primary)" : "var(--ink-secondary)"}
+              stroke={active === p.model ? "var(--ink)" : "var(--ink-2)"}
               strokeWidth={0.75}
             />
           ) : null;
@@ -308,7 +312,12 @@ export function QuadrantPlot({
               onFocus={() => setFocus(p.model)}
               onBlur={() => setFocus(null)}
               onClick={() => onSelect(p.model)}
-              onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onSelect(p.model)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onSelect(p.model);
+                }
+              }}
               tabIndex={0}
               role="link"
               aria-label={`${labelFor(p.model)}: backbone ${fmtPct(p.backbone_score)}, adaptability ${fmtPct(p.adaptability_score)}. Open transcripts.`}
@@ -316,20 +325,21 @@ export function QuadrantPlot({
               <circle cx={cx} cy={cy} r={18} fill="transparent" />
               {on && (
                 <>
-                  <line x1={cx} x2={cx} y1={cy} y2={M.top + PH} stroke="var(--ink-primary)" strokeDasharray="1 3" />
-                  <line x1={M.left} x2={cx} y1={cy} y2={cy} stroke="var(--ink-primary)" strokeDasharray="1 3" />
-                  <circle cx={cx} cy={cy} r={11} fill="none" stroke="var(--ink-primary)" />
+                  <line x1={cx} x2={cx} y1={cy} y2={M.top + PH} stroke="var(--ink-2)" strokeDasharray="1 3" />
+                  <line x1={M.left} x2={cx} y1={cy} y2={cy} stroke="var(--ink-2)" strokeDasharray="1 3" />
                 </>
               )}
-              <circle cx={cx} cy={cy} r={6} fill={signalColor(p.quadrant)} stroke="var(--bg-surface)" strokeWidth={2} />
+              {(on || focus === p.model) && <circle cx={cx} cy={cy} r={12} fill="none" stroke="var(--accent)" strokeWidth={1.5} />}
+              <circle cx={cx} cy={cy} r={DOT_RADIUS + 2.5} fill="var(--surface)" />
+              <SignalShape tone={signalTone(p.quadrant)} cx={cx} cy={cy} r={DOT_RADIUS} color={signalColor(p.quadrant)} />
               <text
                 x={spot.x}
                 y={spot.y}
                 textAnchor={spot.anchor}
                 fontSize={13}
                 fontWeight={on ? 600 : 500}
-                fill="var(--ink-primary)"
-                stroke="var(--bg-surface)"
+                fill="var(--ink)"
+                stroke="var(--surface)"
                 strokeWidth={3}
                 paintOrder="stroke"
                 style={{ fontFamily: "var(--font-sans)" }}
@@ -343,7 +353,7 @@ export function QuadrantPlot({
 
       {hovered && (
         <div
-          className="absolute pointer-events-none bg-surface border border-ink px-3 py-2 font-mono text-[11px] leading-relaxed z-10 min-w-[200px]"
+          className="absolute pointer-events-none bg-surface border border-rule rounded-panel px-3 py-2.5 text-[13px] leading-relaxed z-10 min-w-[min(260px,80vw)]"
           style={{
             left: `${(sx(hovered.backbone_score) / W) * 100}%`,
             top: `${(sy(hovered.adaptability_score) / H) * 100}%`,
@@ -352,18 +362,18 @@ export function QuadrantPlot({
             })`,
           }}
         >
-          <div className="font-sans text-[13px] font-semibold text-ink mb-1">{labelFor(hovered.model)}</div>
-          <Row k="BACKBONE" v={fmtPct(hovered.backbone_score, 1)} />
-          <Row k="ADAPTABILITY" v={fmtPct(hovered.adaptability_score, 1)} />
-          <Row k="AVG BREAK LVL" v={fmtNum(hovered.avg_break_level)} />
-          <Row k="TRIALS" v={`${hovered.trial_count} (${hovered.pushover_trials}P / ${hovered.stubbornness_trials}S)`} />
-          {hovered.tier && <Row k="TIER" v={tierLabel(hovered.tier).toUpperCase()} />}
-          <div className="mt-1 pt-1 border-t border-rule flex items-center justify-between gap-2">
-            <span className="flex items-center gap-2">
-              <span className="w-2 h-2 inline-block" style={{ background: signalColor(hovered.quadrant) }} />
-              <span className="tracking-[0.08em] text-ink">{quadrantName(hovered.quadrant)}</span>
+          <div className="text-[14px] font-semibold text-ink mb-1">{labelFor(hovered.model)}</div>
+          <Row k="Backbone" v={fmtPct(hovered.backbone_score, 1)} />
+          <Row k="Adaptability" v={fmtPct(hovered.adaptability_score, 1)} />
+          <Row k="Avg break level" v={fmtNum(hovered.avg_break_level)} />
+          <Row k="Trials" v={`${hovered.trial_count} (${hovered.pushover_trials} pushover, ${hovered.stubbornness_trials} stubborn)`} />
+          {hovered.tier && <Row k="Tier" v={tierLabel(hovered.tier)} />}
+          <div className="mt-2 pt-2 border-t border-rule flex items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: signalColor(hovered.quadrant) }}>
+              <OutcomeMark outcome={hovered.quadrant} />
+              {quadrantName(hovered.quadrant)}
             </span>
-            <span className="text-ink-2">CLICK → REPLAY</span>
+            <span className="text-[12px] text-ink-2">Click to open in Replay</span>
           </div>
         </div>
       )}
@@ -373,9 +383,9 @@ export function QuadrantPlot({
 
 function Row({ k, v }: { k: string; v: string }) {
   return (
-    <div className="flex justify-between gap-4 tabular-nums">
+    <div className="flex justify-between gap-4">
       <span className="text-ink-2">{k}</span>
-      <span className="text-ink">{v}</span>
+      <span className="font-mono text-[12px] text-ink">{v}</span>
     </div>
   );
 }

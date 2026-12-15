@@ -53,8 +53,6 @@ export function unwrapLatex(text: string): string {
     .join("");
 }
 
-/* ---- Inline: `code`, **bold**, *italic* ---- */
-
 const INLINE =
   /(`+)([^\n]*?[^`\n])\1(?!`)|\*\*(?=\S)([\s\S]*?\S)\*\*|(?<![\w*])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![\w*])/;
 
@@ -76,7 +74,7 @@ function renderInline(text: string, key = "i"): ReactNode[] {
     const k = `${key}.${n++}`;
     if (m[1] !== undefined) {
       out.push(
-        <code key={k} className="font-mono text-[0.88em] bg-muted px-1 py-[1px] text-ink">
+        <code key={k} className="font-mono text-[0.88em] bg-sunken rounded-chip px-1 py-[1px] text-ink">
           {m[2].trim() || m[2]}
         </code>,
       );
@@ -93,8 +91,6 @@ function renderInline(text: string, key = "i"): ReactNode[] {
   }
   return out;
 }
-
-/* ---- Blocks: fences, headings, rules, lists, paragraphs ---- */
 
 type ListItem = { text: string; children: Block[] };
 type Block =
@@ -219,7 +215,7 @@ function renderBlocks(blocks: Block[], key: string): ReactNode[] {
     switch (b.kind) {
       case "code":
         return (
-          <pre key={k} className="bg-paper border border-rule font-mono text-[12.5px] leading-relaxed p-3 overflow-x-auto text-ink">
+          <pre key={k} className="bg-sunken rounded-ctrl font-mono text-[13px] leading-relaxed p-3 overflow-x-auto text-ink">
             <code>{b.text}</code>
           </pre>
         );

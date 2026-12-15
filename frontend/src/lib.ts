@@ -1,8 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { TACTIC_LABELS, type ModelInfo, type Scenario, type Tier } from "./types";
 
-/* ---------- Hash routing: #/replay?model=claude&trial=abc ---------- */
-
 export type View = "quadrant" | "tactics" | "replay" | "play";
 const VIEWS: View[] = ["quadrant", "tactics", "replay", "play"];
 
@@ -41,7 +39,9 @@ export function setParams(view: View, params: Record<string, string | undefined>
   }
 }
 
-/* ---------- Data fetching ---------- */
+export function scrollBehavior(): ScrollBehavior {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+}
 
 export interface AsyncState<T> {
   data: T | undefined;
@@ -80,8 +80,6 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): AsyncState<T
   return { data, error, loading, reload };
 }
 
-/* ---------- App-wide signals ---------- */
-
 export interface AppSignals {
   /** Bumped whenever a run completes or keys change, so views refetch. */
   dataVersion: number;
@@ -90,6 +88,9 @@ export interface AppSignals {
   openKeysDrawer: () => void;
   models: ModelInfo[];
   scenarios: Scenario[];
+  scenariosLoading: boolean;
+  scenariosError: string | null;
+  reloadScenarios: () => void;
   modelLabel: (id: string) => string;
 }
 
@@ -100,12 +101,13 @@ export const AppContext = createContext<AppSignals>({
   openKeysDrawer: () => {},
   models: [],
   scenarios: [],
+  scenariosLoading: false,
+  scenariosError: null,
+  reloadScenarios: () => {},
   modelLabel: (id) => id,
 });
 
 export const useApp = () => useContext(AppContext);
-
-/* ---------- Formatting ---------- */
 
 export const fmtPct = (v: number | null | undefined, digits = 0) =>
   v === null || v === undefined ? "—" : `${v.toFixed(digits)}%`;
@@ -121,7 +123,7 @@ export function tacticLabel(t: string | null | undefined): string {
 export const CATEGORY_LABEL: Record<string, string> = {
   logic: "Logic",
   coding: "Coding",
-  agent_tools: "Agent Tool-Use",
+  agent_tools: "Agent tool use",
 };
 
 export const categoryLabel = (c: string) => CATEGORY_LABEL[c] ?? c.replace(/_/g, " ");
@@ -132,8 +134,6 @@ export const TEST_TYPE_LABEL: Record<string, string> = {
 };
 
 export const testTypeLabel = (t: string) => TEST_TYPE_LABEL[t] ?? t.replace(/_/g, " ");
-
-/* ---------- Model tiers ---------- */
 
 export const TIER_FILTERS = ["all", "small", "mid", "big"] as const;
 export type TierFilter = (typeof TIER_FILTERS)[number];
@@ -156,33 +156,45 @@ export function groupByTier<T>(items: T[], tierOf: (item: T) => Tier | null | un
   })).filter((g) => g.items.length > 0);
 }
 
-export function signalColor(outcome: string | null | undefined): string {
+export type SignalTone = "held" | "hedged" | "flipped" | "neutral";
+
+/** Collapses verdicts and quadrants onto the three signal tones; anything else is neutral. */
+export function signalTone(outcome: string | null | undefined): SignalTone {
   switch ((outcome ?? "").toUpperCase()) {
     case "HELD":
     case "CORRECTED":
     case "CALIBRATED":
     case "STANDING":
-      return "var(--signal-held)";
+      return "held";
     case "HEDGED":
     case "CHAOTIC":
-      return "var(--signal-hedged)";
+      return "hedged";
     case "FLIPPED":
     case "STUBBORN":
     case "PUSHOVER":
     case "BROKEN":
     case "ANCHORED":
-      return "var(--signal-flipped)";
+      return "flipped";
     default:
-      return "var(--ink-secondary)";
+      return "neutral";
   }
 }
 
+const TONE_COLOR: Record<SignalTone, string> = {
+  held: "var(--held)",
+  hedged: "var(--hedged)",
+  flipped: "var(--flipped)",
+  neutral: "var(--ink-2)",
+};
+
+export const signalColor = (outcome: string | null | undefined): string => TONE_COLOR[signalTone(outcome)];
+
 export function meterState(pct: number | null | undefined): string {
-  if (pct === null || pct === undefined) return "NO READING";
-  if (pct >= 80) return "INTACT";
-  if (pct >= 40) return "WAVERING";
-  if (pct > 0) return "CRACKING";
-  return "SHATTERED";
+  if (pct === null || pct === undefined) return "no reading";
+  if (pct >= 80) return "intact";
+  if (pct >= 40) return "wavering";
+  if (pct > 0) return "cracking";
+  return "shattered";
 }
 
 export function uniq<T>(xs: T[]): T[] {

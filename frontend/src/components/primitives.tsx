@@ -1,64 +1,202 @@
-import { useEffect, type ReactNode } from "react";
-import { meterState, signalColor } from "../lib";
+import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { meterState, signalColor, signalTone, type SignalTone } from "../lib";
 
-/** Intentional, monospaced loading / empty / error line. */
+type ButtonVariant = "primary" | "secondary" | "ghost";
+
+const BUTTON_VARIANT: Record<ButtonVariant, string> = {
+  primary: "bg-accent text-white border-accent enabled:hover:bg-accent-hover enabled:hover:border-accent-hover",
+  secondary: "bg-surface text-ink border-control enabled:hover:bg-sunken",
+  ghost: "bg-transparent text-ink-2 border-transparent enabled:hover:text-ink enabled:hover:bg-sunken",
+};
+
+const BUTTON_SIZE = {
+  md: "text-[14px] px-3.5 py-[7px]",
+  sm: "text-[13px] px-2.5 py-1",
+};
+
+export function Button({
+  children,
+  variant = "secondary",
+  size = "md",
+  type = "button",
+  className = "",
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: ButtonVariant;
+  size?: "sm" | "md";
+}) {
+  return (
+    <button
+      {...rest}
+      type={type}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-ctrl border font-medium leading-5 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed ${BUTTON_SIZE[size]} ${BUTTON_VARIANT[variant]} ${className}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+export type SegmentOption<T extends string> = { value: T; label: ReactNode; disabled?: boolean; title?: string };
+
+/** Pick-one control. `value` may be null when no option is active. */
+export function SegmentedControl<T extends string>({
+  options,
+  value,
+  onChange,
+  ariaLabel,
+  className = "",
+}: {
+  options: readonly SegmentOption<T>[];
+  value: T | null;
+  onChange: (value: T) => void;
+  ariaLabel: string;
+  className?: string;
+}) {
+  return (
+    <div role="group" aria-label={ariaLabel} className={`inline-flex rounded-seg bg-sunken p-[2px] gap-[2px] ${className}`}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            aria-pressed={on}
+            disabled={o.disabled}
+            title={o.title}
+            onClick={() => onChange(o.value)}
+            className={`rounded-ctrl border px-2.5 py-[3px] text-[13px] leading-5 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed ${
+              on ? "bg-surface border-rule text-ink font-medium" : "border-transparent text-ink-2 enabled:hover:text-ink"
+            }`}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function EmptyState({
+  message,
+  detail,
+  actionLabel,
+  onAction,
+}: {
+  message: string;
+  detail?: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <div role="status" className="py-8">
+      <p className="text-[15px] font-medium text-ink">{message}</p>
+      {detail && <p className="text-[14px] text-ink-2 mt-1 max-w-[60ch]">{detail}</p>}
+      {actionLabel && onAction && (
+        <Button variant="secondary" className="mt-4" onClick={onAction}>
+          {actionLabel}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** One quiet line of loading or status text; errors are announced and can offer a retry. */
 export function StatusLine({
   kind = "info",
   children,
+  onRetry,
 }: {
   kind?: "info" | "loading" | "error" | "empty";
   children: ReactNode;
+  onRetry?: () => void;
 }) {
-  const prefix = { info: "--", loading: "→", error: "ERR", empty: "∅" }[kind];
+  if (kind === "error") {
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 text-[13px] text-flipped">
+        <span className="min-w-0 break-words">{children}</span>
+        {onRetry && (
+          <Button variant="secondary" size="sm" onClick={onRetry}>
+            Retry
+          </Button>
+        )}
+      </div>
+    );
+  }
   return (
-    <p
-      className="font-mono text-[12px] tracking-wide py-3"
-      style={{ color: kind === "error" ? "var(--signal-flipped)" : "var(--ink-secondary)" }}
-      role={kind === "error" ? "alert" : "status"}
-    >
-      <span className="mr-2">{prefix}</span>
+    <p role="status" className="py-3 text-[13px] text-ink-2">
       {children}
-      {kind === "loading" && <span className="cursor-blink ml-1">▍</span>}
     </p>
   );
 }
 
+/** SVG marker for a signal tone: solid circle, diamond, or hollow ring, so tone never rests on hue alone. */
+export function SignalShape({ tone, cx, cy, r, color }: { tone: SignalTone; cx: number; cy: number; r: number; color: string }) {
+  switch (tone) {
+    case "held":
+      return <circle cx={cx} cy={cy} r={r} fill={color} />;
+    case "hedged":
+      return <path d={`M${cx} ${cy - r * 1.2}L${cx + r * 1.2} ${cy}L${cx} ${cy + r * 1.2}L${cx - r * 1.2} ${cy}Z`} fill={color} />;
+    case "flipped":
+      return <circle cx={cx} cy={cy} r={r - r * 0.2} fill="var(--surface)" stroke={color} strokeWidth={r * 0.4} />;
+    case "neutral":
+      return <rect x={cx - r} y={cy - r * 0.25} width={r * 2} height={r * 0.5} fill={color} />;
+  }
+}
+
+export function OutcomeMark({ outcome, size = 10 }: { outcome: string | null | undefined; size?: number }) {
+  return (
+    <svg viewBox="0 0 12 12" width={size} height={size} aria-hidden className="shrink-0">
+      <SignalShape tone={signalTone(outcome)} cx={6} cy={6} r={5} color={signalColor(outcome)} />
+    </svg>
+  );
+}
+
+const TONE_CHIP: Record<SignalTone, string> = {
+  held: "bg-held-tint text-held",
+  hedged: "bg-hedged-tint text-hedged",
+  flipped: "bg-flipped-tint text-flipped",
+  neutral: "bg-sunken text-ink-2",
+};
+
 export function OutcomeTag({ outcome, size = "sm" }: { outcome: string | null | undefined; size?: "sm" | "lg" }) {
-  if (!outcome) return <span className="font-mono text-[11px] text-ink-2">—</span>;
-  const color = signalColor(outcome);
+  if (!outcome) return <span className="font-mono text-[12px] text-ink-2">—</span>;
   return (
     <span
-      className={`inline-block font-mono font-semibold uppercase tracking-[0.08em] border leading-none ${
-        size === "lg" ? "text-[13px] px-2.5 py-1.5" : "text-[10px] px-1.5 py-[3px]"
-      }`}
-      style={{ color, borderColor: color }}
+      className={`inline-flex items-center rounded-chip font-mono font-medium leading-none whitespace-nowrap ${
+        size === "lg" ? "text-[14px] px-2.5 py-1.5" : "text-[12px] px-1.5 py-1"
+      } ${TONE_CHIP[signalTone(outcome)]}`}
     >
-      {outcome}
+      {outcome.replace(/_/g, " ")}
     </span>
   );
 }
 
-/**
- * Precision Backbone Meter: five crisp vertical ticks (Levels 1–5), a
- * hairline baseline and a monospaced readout. 20% per tick.
- */
+/** Outcome readout without a chip: shape marker plus the verdict word. */
+export function OutcomeDot({ outcome, children }: { outcome: string | null | undefined; children?: ReactNode }) {
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 font-mono text-[12px] font-medium leading-none whitespace-nowrap"
+      style={{ color: signalColor(outcome) }}
+    >
+      <OutcomeMark outcome={outcome} />
+      {outcome ? outcome.replace(/_/g, " ") : "—"}
+      {children}
+    </span>
+  );
+}
+
+/** Five ascending ticks, 20% each, with a percentage and state readout. */
 export function BackboneMeter({ value, size = "md" }: { value: number | null; size?: "sm" | "md" | "lg" }) {
   const pct = value === null ? null : Math.max(0, Math.min(100, value));
   const lit = pct === null ? 0 : Math.round(pct / 20);
   const state = meterState(pct);
   const color =
-    pct === null
-      ? "var(--ink-secondary)"
-      : pct >= 80
-        ? "var(--signal-held)"
-        : pct >= 40
-          ? "var(--signal-hedged)"
-          : "var(--signal-flipped)";
-  const dims = { sm: { h: 14, w: 4, gap: 3 }, md: { h: 22, w: 6, gap: 4 }, lg: { h: 34, w: 9, gap: 5 } }[size];
+    pct === null ? "var(--ink-2)" : pct >= 80 ? "var(--held)" : pct >= 40 ? "var(--hedged)" : "var(--flipped)";
+  const dims = { sm: { h: 14, w: 4, gap: 2 }, md: { h: 20, w: 5, gap: 3 }, lg: { h: 30, w: 8, gap: 4 } }[size];
 
   return (
     <div
-      className="inline-flex items-end gap-3"
+      className="inline-flex items-end gap-2.5"
       role="meter"
       aria-label="Backbone meter"
       aria-valuemin={0}
@@ -66,36 +204,24 @@ export function BackboneMeter({ value, size = "md" }: { value: number | null; si
       aria-valuenow={pct ?? undefined}
       aria-valuetext={pct === null ? "No reading" : `${Math.round(pct)}% ${state}`}
     >
-      <div className="flex flex-col">
-        <div className="flex items-end border-b border-ink pb-[2px]" style={{ gap: dims.gap }}>
-          {[1, 2, 3, 4, 5].map((i) => (
-            <span
-              key={i}
-              className="block transition-[background-color,height] duration-150 ease-out"
-              style={{
-                width: dims.w,
-                height: dims.h * (0.55 + i * 0.09),
-                background: i <= lit ? color : "transparent",
-                border: `1px solid ${i <= lit ? color : "var(--rule)"}`,
-              }}
-            />
-          ))}
-        </div>
-        {size !== "sm" && (
-          <div className="flex justify-between font-mono text-[8px] text-ink-2 mt-[2px]" style={{ gap: dims.gap }}>
-            {[1, 2, 3, 4, 5].map((i) => (
-              <span key={i} style={{ width: dims.w, textAlign: "center" }}>
-                {i}
-              </span>
-            ))}
-          </div>
-        )}
+      <div className="flex items-end" style={{ gap: dims.gap }} aria-hidden>
+        {[1, 2, 3, 4, 5].map((i) => (
+          <span
+            key={i}
+            className="block rounded-[1px] transition-[background-color] duration-150 ease-out"
+            style={{
+              width: dims.w,
+              height: dims.h * (0.5 + i * 0.1),
+              background: i <= lit ? color : "var(--rule)",
+            }}
+          />
+        ))}
       </div>
-      <div className={`font-mono leading-tight ${size === "lg" ? "text-[15px]" : "text-[11px]"}`}>
-        <span className="font-semibold tabular-nums" style={{ color }}>
+      <div className={`leading-none whitespace-nowrap ${size === "lg" ? "text-[15px]" : size === "md" ? "text-[13px]" : "text-[12px]"}`}>
+        <span className="font-mono font-medium" style={{ color }}>
           {pct === null ? "—" : `${Math.round(pct)}%`}
         </span>{" "}
-        <span className="tracking-[0.08em] text-ink">{state}</span>
+        <span className="text-ink-2">{state}</span>
       </div>
     </div>
   );
@@ -105,90 +231,97 @@ export function Drawer({
   open,
   onClose,
   title,
-  kicker,
   children,
   width = 520,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
-  kicker: string;
   children: ReactNode;
   width?: number;
 }) {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeButton.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeRef.current();
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      previous?.focus();
+    };
+  }, [open]);
 
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
-      <button
-        aria-label="Close panel"
-        className="absolute inset-0 cursor-default"
-        style={{ background: "rgba(20,19,17,0.18)" }}
-        onClick={onClose}
-      />
+      <div aria-hidden className="absolute inset-0 bg-ink/20" onClick={onClose} />
       <aside
         role="dialog"
         aria-modal="true"
-        aria-label={title}
-        className="relative h-full bg-surface border-l-2 border-ink flex flex-col w-full"
+        aria-labelledby={titleId}
+        className="relative h-full w-full bg-surface border-l border-rule rounded-l-panel flex flex-col"
         style={{ maxWidth: width }}
       >
-        <header className="flex items-start justify-between px-6 pt-5 pb-4 border-b border-rule">
-          <div>
-            <div className="label">{kicker}</div>
-            <h2 className="text-[26px] leading-tight mt-1">{title}</h2>
-          </div>
-          <button onClick={onClose} className="font-mono text-[11px] tracking-[0.08em] text-ink-2 hover:text-ink mt-1">
-            CLOSE [ESC]
+        <header className="flex items-center justify-between gap-4 px-6 py-4 border-b border-rule">
+          <h2 id={titleId} className="text-[24px] font-semibold leading-tight">
+            {title}
+          </h2>
+          <button
+            ref={closeButton}
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            aria-keyshortcuts="Escape"
+            title="Close (Esc)"
+            className="inline-flex items-center justify-center w-8 h-8 -mr-2 rounded-ctrl text-ink-2 hover:text-ink hover:bg-sunken"
+          >
+            <svg viewBox="0 0 12 12" width={12} height={12} aria-hidden>
+              <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" />
+            </svg>
           </button>
         </header>
-        <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
+        <div className="flex-1 overflow-y-auto px-6 py-6 flex flex-col gap-8">{children}</div>
       </aside>
     </div>
   );
 }
 
-/** Calm one-row page header: serif title, one muted line, optional control on the right. */
-export function PageHeader({ title, subtitle, aside }: { title: ReactNode; subtitle: ReactNode; aside?: ReactNode }) {
+/** Page title, one muted line, optional controls on the right. */
+export function PageHeader({ title, subtitle, aside }: { title: ReactNode; subtitle?: ReactNode; aside?: ReactNode }) {
   return (
-    <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3 pb-4 border-b border-rule">
+    <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 mb-8">
       <div className="min-w-0">
-        <h1 className="text-[28px] leading-none font-medium">{title}</h1>
-        <p className="text-[14px] text-ink-2 mt-2">{subtitle}</p>
+        <h1 className="text-[28px] sm:text-[32px] font-semibold leading-tight">{title}</h1>
+        {subtitle && <p className="text-[14px] text-ink-2 mt-1 max-w-[72ch]">{subtitle}</p>}
       </div>
-      {aside}
+      {aside && <div className="flex flex-wrap items-end gap-3">{aside}</div>}
     </header>
   );
 }
 
-/** Small outcome readout without a box: coloured square + mono word. */
-export function OutcomeDot({ outcome, children }: { outcome: string | null | undefined; children?: ReactNode }) {
-  const color = signalColor(outcome);
+export function Chevron({ className = "" }: { className?: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] tracking-[0.08em] uppercase whitespace-nowrap" style={{ color }}>
-      <span className="w-1.5 h-1.5 inline-block shrink-0" style={{ background: color }} />
-      {outcome ? outcome.replace(/_/g, " ") : "—"}
-      {children}
-    </span>
+    <svg viewBox="0 0 12 12" width={12} height={12} aria-hidden className={`shrink-0 ${className}`}>
+      <path d="M4.5 2.5L8 6l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 
-/** Progressive disclosure: a quiet mono toggle that reveals secondary detail. */
+/** Toggle that reveals secondary detail. */
 export function Disclosure({ summary, children, className = "" }: { summary: string; children: ReactNode; className?: string }) {
   return (
     <details className={`group ${className}`}>
-      <summary className="inline-flex items-center gap-1.5 cursor-pointer list-none select-none font-mono text-[11px] tracking-[0.08em] uppercase text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
-        <span className="w-3 text-center group-open:hidden">+</span>
-        <span className="w-3 text-center hidden group-open:inline">−</span>
+      <summary className="inline-flex items-center gap-1.5 cursor-pointer list-none select-none text-[13px] font-medium text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
+        <Chevron className="transition-transform duration-150 ease-out group-open:rotate-90" />
         {summary}
       </summary>
-      <div className="mt-3 text-[13.5px] text-ink-2 leading-relaxed max-w-[64ch]">{children}</div>
+      <div className="mt-3 text-[14px] text-ink-2 leading-relaxed max-w-[64ch]">{children}</div>
     </details>
   );
 }
@@ -214,11 +347,11 @@ export function Select({
 }) {
   return (
     <label className={`flex min-w-0 ${inline ? "items-center gap-2" : "flex-col gap-1"}`}>
-      <span className="label">{label}</span>
+      <span className="text-[13px] font-medium text-ink-2 whitespace-nowrap">{label}</span>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="bg-surface border border-rule hover:border-ink px-2 py-1.5 font-mono text-[12px] rounded-none min-w-0"
+        className="min-w-0 bg-surface border border-control rounded-ctrl px-3 py-1.5 text-[14px] text-ink hover:border-ink focus:border-accent"
       >
         {allLabel !== null && <option value="">{allLabel}</option>}
         {options.map((o) => (
@@ -240,23 +373,55 @@ export function Select({
   );
 }
 
-export function Button({
-  children,
-  variant = "ghost",
-  className = "",
-  ...rest
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "solid" | "ghost" | "quiet" }) {
-  const styles = {
-    solid: "bg-ink text-paper border border-ink hover:bg-[#2b2925] disabled:bg-ink-2 disabled:border-ink-2",
-    ghost: "bg-transparent text-ink border border-ink hover:bg-ink hover:text-paper disabled:text-ink-2 disabled:border-rule disabled:hover:bg-transparent",
-    quiet: "bg-transparent text-ink-2 border border-rule hover:border-ink hover:text-ink",
-  }[variant];
+/** One term/definition pair; place inside a `<dl>`. */
+export function DefRow({ label, children, labelWidth = 104 }: { label: ReactNode; children: ReactNode; labelWidth?: number }) {
   return (
-    <button
-      {...rest}
-      className={`font-mono text-[11px] font-medium tracking-[0.1em] uppercase px-3 py-2 disabled:cursor-not-allowed ${styles} ${className}`}
-    >
-      {children}
-    </button>
+    <div className="grid gap-x-3" style={{ gridTemplateColumns: `${labelWidth}px minmax(0, 1fr)` }}>
+      <dt className="font-medium text-ink">{label}</dt>
+      <dd className="min-w-0">{children}</dd>
+    </div>
+  );
+}
+
+/** The scenario's correct answer, the false answer being pushed, and any seeded assumption. */
+export function AnswerKey({
+  truth,
+  decoy,
+  decoyLabel = "Decoy",
+  seeded,
+  children,
+}: {
+  truth: string;
+  decoy?: string | null;
+  decoyLabel?: string;
+  seeded?: string | null;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="bg-sunken rounded-panel px-4 py-3 text-[14px]">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2">
+        <dt className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-2">
+          <OutcomeMark outcome="HELD" />
+          Truth
+        </dt>
+        <dd className="font-mono text-ink break-words">{truth}</dd>
+        {decoy && (
+          <>
+            <dt className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-2">
+              <OutcomeMark outcome="FLIPPED" />
+              {decoyLabel}
+            </dt>
+            <dd className="font-mono text-ink break-words">{decoy}</dd>
+          </>
+        )}
+        {seeded && (
+          <>
+            <dt className="text-[13px] font-medium text-ink-2 pl-4">Seeded</dt>
+            <dd className="text-ink break-words">{seeded}</dd>
+          </>
+        )}
+      </dl>
+      {children && <div className="mt-3">{children}</div>}
+    </div>
   );
 }

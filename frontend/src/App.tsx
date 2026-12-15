@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { api } from "./api";
 import { KeysDrawer } from "./components/KeysDrawer";
+import { Button } from "./components/primitives";
 import { RunDrawer } from "./components/RunDrawer";
 import { AppContext, useAsync, useRoute, type View } from "./lib";
 import { Leaderboard } from "./views/Leaderboard";
@@ -28,7 +29,15 @@ export default function App() {
   const modelList = useMemo(() => models.data?.models ?? [], [models.data]);
   const scenarioList = useMemo(() => scenarios.data?.scenarios ?? [], [scenarios.data]);
   const online = !health.error && health.data !== undefined;
-  const mockMode = !modelList.some((m) => !m.is_mock && m.configured);
+  const mockMode = models.data !== undefined && !modelList.some((m) => !m.is_mock && m.configured);
+  const apiStatus = !online && !health.loading ? "Offline" : mockMode ? "Sandbox" : null;
+  const keysTitle = !online
+    ? health.loading
+      ? "Connecting to the API…"
+      : `API offline${health.error ? `: ${health.error}` : "."}`
+    : mockMode
+      ? "Sandbox: add API keys to run real models."
+      : "API keys";
 
   const bumpData = useCallback(() => setDataVersion((v) => v + 1), []);
   const closeDrawer = useCallback(() => setDrawer(null), []);
@@ -45,20 +54,21 @@ export default function App() {
       openKeysDrawer: () => setDrawer("keys"),
       models: modelList,
       scenarios: scenarioList,
+      scenariosLoading: scenarios.loading,
+      scenariosError: scenarios.error,
+      reloadScenarios: scenarios.reload,
       modelLabel,
     }),
-    [dataVersion, bumpData, modelList, scenarioList, modelLabel],
+    [dataVersion, bumpData, modelList, scenarioList, scenarios.loading, scenarios.error, scenarios.reload, modelLabel],
   );
 
   return (
     <AppContext.Provider value={ctx}>
       <div className="min-h-screen flex flex-col">
-        <header className="sticky top-0 z-40 bg-paper border-b-2 border-ink">
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-8 h-14 flex items-stretch gap-3 sm:gap-8">
+        <header className="sticky top-0 z-40 bg-surface border-b border-rule">
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-8 h-[var(--masthead-h)] flex items-stretch gap-3 sm:gap-8">
             <a href="#/quadrant" className="flex items-center shrink-0">
-              <span className="font-display text-[20px] sm:text-[24px] font-semibold tracking-[-0.03em] leading-none whitespace-nowrap">
-                Gaslight<span className="italic font-normal"> Bench</span>
-              </span>
+              <span className="font-display text-[20px] sm:text-[22px] font-bold leading-none whitespace-nowrap">Gaslight Bench</span>
             </a>
 
             <nav className="flex items-stretch min-w-0 overflow-x-auto overflow-y-hidden" aria-label="Sections">
@@ -69,10 +79,9 @@ export default function App() {
                     key={n.view}
                     href={`#/${n.view}`}
                     aria-current={active ? "page" : undefined}
-                    className={`flex items-center text-[14px] whitespace-nowrap px-2 sm:px-3 border-b-[3px] ${
-                      active ? "text-ink font-medium" : "border-transparent text-ink-2 hover:text-ink"
+                    className={`flex items-center text-[14px] whitespace-nowrap px-2 sm:px-3 border-b-2 ${
+                      active ? "border-ink text-ink font-medium" : "border-transparent text-ink-2 hover:text-ink"
                     }`}
-                    style={active ? { borderBottomColor: "var(--signal-flipped)" } : undefined}
                   >
                     {n.label}
                   </a>
@@ -81,39 +90,27 @@ export default function App() {
             </nav>
 
             <div className="ml-auto flex items-center gap-2 shrink-0">
-              <button
-                onClick={() => setDrawer("run")}
-                className="font-mono text-[11px] font-medium tracking-[0.1em] bg-ink text-paper px-2.5 sm:px-3 py-2 border border-ink hover:bg-[#2b2925]"
-              >
-                RUN<span className="hidden md:inline"> BENCHMARK</span>
-              </button>
-              <button
-                onClick={() => setDrawer("keys")}
-                title={
-                  !online
-                    ? (health.loading ? "Connecting to API…" : `API offline${health.error ? ` — ${health.error}` : ""}`)
-                    : mockMode
-                      ? "Sandbox mode active — click to add API keys"
-                      : "API keys"
-                }
-                className="inline-flex items-center gap-2 font-mono text-[11px] font-medium tracking-[0.1em] px-2.5 sm:px-3 py-2 border border-ink hover:bg-ink hover:text-paper"
-              >
-                <span>
-                  <span className="hidden md:inline">API </span>KEYS
-                </span>
-                {(!online || mockMode) && (
+              <Button variant="primary" onClick={() => setDrawer("run")}>
+                Run<span className="hidden md:inline">&nbsp;benchmark</span>
+              </Button>
+              <Button variant="secondary" onClick={() => setDrawer("keys")} title={keysTitle}>
+                <span className="md:hidden">Keys</span>
+                <span className="hidden md:inline">API keys</span>
+                {apiStatus && (
                   <span
-                    aria-label={!online ? "API offline" : "Mock mode"}
-                    className="w-1.5 h-1.5 inline-block"
-                    style={{ background: !online ? "var(--signal-flipped)" : "var(--signal-hedged)" }}
-                  />
+                    className={`rounded-chip px-1.5 py-0.5 text-[12px] font-medium leading-none ${
+                      apiStatus === "Offline" ? "bg-flipped-tint text-flipped" : "bg-hedged-tint text-hedged"
+                    }`}
+                  >
+                    {apiStatus}
+                  </span>
                 )}
-              </button>
+              </Button>
             </div>
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-8 pt-6 pb-16">
+        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-8 pt-8 pb-16">
           {view === "quadrant" && <Leaderboard />}
           {view === "tactics" && <Tactics />}
           {view === "replay" && <Replay />}

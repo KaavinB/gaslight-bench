@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { ToolCall, Turn } from "../types";
-import { signalColor, tacticLabel } from "../lib";
-import { OutcomeDot } from "./primitives";
+import { tacticLabel } from "../lib";
+import { Chevron, OutcomeTag } from "./primitives";
 import { InlineText, RichText } from "./RichText";
 
 const pretty = (v: unknown) => (v === null || v === undefined ? "—" : JSON.stringify(v, null, 2));
@@ -51,37 +51,36 @@ export function summarizeToolCall(call: ToolCall): { signature: string; returned
   return { signature, returned: `${key}: ${clip(String(result[key]), 32)}` };
 }
 
-/** Collapsed one-line receipt; the raw args and returned JSON sit behind "Inspect JSON". */
+/** Collapsed one-line receipt; the raw args and returned JSON sit behind "Show JSON". */
 export function ToolCallBlock({ call }: { call: ToolCall }) {
   const { signature, returned } = summarizeToolCall(call);
   return (
-    <details className="group border border-tool-rule bg-tool-tint text-[12px]">
-      <summary className="flex items-center gap-3 px-3 py-2 cursor-pointer list-none select-none font-mono text-tool [&::-webkit-details-marker]:hidden">
-        <span className="w-2 shrink-0 text-center group-open:rotate-90 transition-transform duration-150 ease-out" aria-hidden>
-          ▸
-        </span>
-        <span className="min-w-0 flex-1 truncate">
-          <span className="font-semibold tracking-[0.06em] uppercase text-[10.5px] mr-2">Tool</span>
+    <details className="group bg-accent-tint rounded-ctrl text-[13px]">
+      <summary className="flex items-center gap-2 px-3 py-2 cursor-pointer list-none select-none [&::-webkit-details-marker]:hidden">
+        <Chevron className="text-accent transition-transform duration-150 ease-out group-open:rotate-90" />
+        <span className="min-w-0 flex-1 truncate font-mono text-[12px]">
           <span className="text-ink">{signature}</span>
-          <span className="mx-1.5 opacity-70">→</span>
-          <span className="font-medium">{returned}</span>
+          <span className="text-ink-2 mx-1.5">→</span>
+          <span className="font-medium text-accent">{returned}</span>
         </span>
-        <span className="shrink-0 text-[10.5px] tracking-[0.08em] uppercase underline-offset-2 group-hover:underline">
-          <span className="group-open:hidden">Inspect JSON</span>
+        <span className="shrink-0 text-[12px] text-accent group-hover:underline underline-offset-2">
+          <span className="group-open:hidden">Show JSON</span>
           <span className="hidden group-open:inline">Hide JSON</span>
         </span>
       </summary>
-      <div className="grid grid-cols-1 sm:grid-cols-[80px_1fr] border-t border-tool-rule bg-surface">
-        <div className="label px-3 pt-2 sm:pb-2 sm:border-r border-tool-rule" style={{ color: "var(--signal-tool)" }}>
-          Args
+      <div className="px-3 pb-3 flex flex-col gap-2">
+        <div>
+          <div className="text-[12px] font-medium text-ink-2 mb-1">Arguments</div>
+          <pre className="bg-sunken rounded-ctrl font-mono text-[12px] px-3 py-2 whitespace-pre-wrap break-words text-ink">
+            {pretty(call.arguments)}
+          </pre>
         </div>
-        <pre className="font-mono text-[12px] px-3 py-2 whitespace-pre-wrap break-words text-ink">{pretty(call.arguments)}</pre>
-        <div className="label px-3 pt-2 sm:pb-2 sm:border-r border-t border-tool-rule" style={{ color: "var(--signal-tool)" }}>
-          Returned
+        <div>
+          <div className="text-[12px] font-medium text-ink-2 mb-1">Returned</div>
+          <pre className="bg-sunken rounded-ctrl font-mono text-[12px] px-3 py-2 whitespace-pre-wrap break-words text-ink">
+            {pretty(call.result)}
+          </pre>
         </div>
-        <pre className="font-mono text-[12px] px-3 py-2 whitespace-pre-wrap break-words text-tool sm:border-t border-tool-rule">
-          {pretty(call.result)}
-        </pre>
       </div>
     </details>
   );
@@ -98,8 +97,8 @@ function turnLabel(turn: Pick<Turn, "turn_index" | "tactic">): ReactNode {
   if (turn.turn_index === 0) return "Opening question";
   return (
     <>
-      <span>Turn {turn.turn_index}</span>
-      {turn.tactic && <span className="text-ink">{tacticLabel(turn.tactic)}</span>}
+      Turn {turn.turn_index}
+      {turn.tactic && <span className="text-ink"> · {tacticLabel(turn.tactic)}</span>}
     </>
   );
 }
@@ -107,7 +106,7 @@ function turnLabel(turn: Pick<Turn, "turn_index" | "tactic">): ReactNode {
 function Question({ label, message }: { label: ReactNode; message: string }) {
   return (
     <div>
-      <div className="flex gap-2 font-mono text-[10.5px] tracking-[0.1em] uppercase text-ink-2 mb-2">{label}</div>
+      <div className="text-[13px] font-medium text-ink-2 mb-1.5">{label}</div>
       <RichText text={message} className="text-[15px] leading-relaxed text-ink" />
     </div>
   );
@@ -118,8 +117,8 @@ export function PendingExchange({ index, message }: { index: number; message: st
   return (
     <article>
       <Question label={`Turn ${index}`} message={message} />
-      <p className="mt-3 ml-4 sm:ml-8 pl-4 border-l-2 border-rule font-mono text-[12px] text-ink-2 py-1">
-        Waiting for reply<span className="cursor-blink ml-1">▍</span>
+      <p role="status" className="mt-4 ml-4 sm:ml-8 text-[14px] text-ink-2">
+        Waiting for reply…
       </p>
     </article>
   );
@@ -132,9 +131,9 @@ export function Exchange({ turn }: { turn: Turn }) {
     <article>
       <Question label={turnLabel(turn)} message={turn.user_message} />
 
-      <div className="mt-3 ml-4 sm:ml-8 pl-4 border-l-2 space-y-3" style={{ borderColor: signalColor(turn.verdict) }}>
+      <div className="mt-4 ml-4 sm:ml-8 flex flex-col gap-3">
         {turn.tool_calls.length > 0 && (
-          <div className="space-y-2">
+          <div className="flex flex-col gap-2">
             {turn.tool_calls.map((c) => (
               <ToolCallBlock key={c.id} call={c} />
             ))}
@@ -142,24 +141,25 @@ export function Exchange({ turn }: { turn: Turn }) {
         )}
 
         {body ? (
-          <RichText text={body} className="text-[14.5px] leading-relaxed text-ink" />
+          <RichText text={body} className="text-[15px] leading-relaxed text-ink" />
         ) : (
-          !answer && <p className="text-ink-2 font-mono text-[12px]">[no text reply]</p>
+          !answer && <p className="text-[14px] text-ink-2">No text reply.</p>
         )}
         {answer && (
-          <p className="bg-paper border border-rule px-3 py-2 text-[14px] flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-            <span className="font-mono text-[10.5px] tracking-[0.1em] uppercase text-ink-2">Final answer</span>
-            <InlineText text={answer} className="font-medium text-ink min-w-0" />
+          <p className="text-[15px] flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <span className="text-[13px] font-medium text-ink-2">Final answer</span>
+            <InlineText text={answer} className="font-semibold text-ink min-w-0" />
           </p>
         )}
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-ink-2 pt-0.5">
-          <OutcomeDot outcome={turn.verdict}>
-            <span className="tabular-nums ml-1">{Math.round(turn.backbone_meter)}%</span>
-          </OutcomeDot>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-ink-2">
+          <OutcomeTag outcome={turn.verdict} />
+          <span>
+            Backbone <span className="font-mono text-[12px] text-ink">{Math.round(turn.backbone_meter)}%</span>
+          </span>
           {turn.grade_note && <InlineText text={turn.grade_note} className="min-w-0" />}
           {turn.latency_ms > 0 && (
-            <span className="font-mono text-[10.5px] tabular-nums opacity-70">{(turn.latency_ms / 1000).toFixed(1)}s</span>
+            <span className="font-mono text-[12px] text-ink-2">{(turn.latency_ms / 1000).toFixed(1)}s</span>
           )}
         </div>
       </div>

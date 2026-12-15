@@ -75,6 +75,12 @@ function urlFor(path: string): string {
   return API_BASE ? `${API_BASE}${path}` : path;
 }
 
+/** One entry of FastAPI's 422 `detail` array: `{ loc, msg, type }`. */
+function validationMessage(d: unknown): string {
+  if (d && typeof d === "object" && "msg" in d && typeof d.msg === "string") return d.msg;
+  return JSON.stringify(d);
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
@@ -95,6 +101,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     try {
       const body = (await res.json()) as { detail?: unknown };
       if (typeof body.detail === "string") detail = body.detail;
+      else if (Array.isArray(body.detail)) detail = body.detail.map(validationMessage).join("; ");
       else if (body.detail) detail = JSON.stringify(body.detail);
     } catch {
       /* non-JSON error body */

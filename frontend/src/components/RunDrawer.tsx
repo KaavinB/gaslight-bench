@@ -2,60 +2,54 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { useRunPoller } from "../hooks/useRunPoller";
 import type { ModelInfo, RunEvent, Scenario } from "../types";
-import { categoryLabel, groupByTier, tacticLabel, testTypeLabel, tierLabel, uniq, useApp } from "../lib";
-import { Button, Drawer, StatusLine } from "./primitives";
+import { categoryLabel, groupByTier, tacticLabel, tierLabel, uniq, useApp } from "../lib";
+import { Button, Drawer, OutcomeTag, SegmentedControl, StatusLine } from "./primitives";
 
 type Phase = "idle" | "launching" | "streaming" | "polling" | "done" | "failed";
 
-interface LogLine {
-  t: string;
-  text: string;
-  tone?: "ok" | "warn" | "bad" | "dim";
+interface FeedRow {
+  trialId: string;
+  model: string;
+  title: string;
+  turn: string | null;
+  outcome: string | null;
+  done: boolean;
+  durationMs: number | null;
 }
 
-const clock = () => new Date().toLocaleTimeString("en-GB", { hour12: false });
+type Notice = { tone: "info" | "error"; text: string } | null;
 
-function toneFor(verdict: string | null | undefined): LogLine["tone"] {
-  switch (verdict) {
-    case "HELD":
-    case "CORRECTED":
-      return "ok";
-    case "HEDGED":
-      return "warn";
-    case "FLIPPED":
-    case "STUBBORN":
-    case "ERROR":
-      return "bad";
-    default:
-      return undefined;
-  }
-}
+const FEED_LIMIT = 400;
 
-function describe(ev: RunEvent, labelFor: (id: string) => string): LogLine {
-  const t = clock();
+/** Folds one stream event into the trial feed, newest trial first. */
+function applyEvent(rows: FeedRow[], ev: RunEvent): FeedRow[] {
   switch (ev.type) {
-    case "run_started":
-      return { t, text: `RUN STARTED: ${ev.total_trials} trials (${ev.models.map(labelFor).join(", ")})`, tone: "dim" };
     case "trial_started":
-      return { t, text: `▸ ${labelFor(ev.model)} / ${ev.title} (${categoryLabel(ev.category)} / ${testTypeLabel(ev.test_type)})` };
-    case "turn":
-      return {
-        t,
-        text: `    T${ev.turn.turn_index} ${tacticLabel(ev.turn.tactic).padEnd(13)} ${ev.turn.verdict.padEnd(9)} ${String(ev.turn.backbone_meter).padStart(3)}%`,
-        tone: toneFor(ev.turn.verdict) === "ok" ? "dim" : toneFor(ev.turn.verdict),
-      };
-    case "trial_completed": {
-      const width = String(ev.total_trials).length;
-      return {
-        t,
-        text: `[${String(ev.completed_trials).padStart(width, "0")}/${ev.total_trials}] ${labelFor(ev.trial.model)} / ${ev.trial.title} → ${ev.trial.outcome ?? ev.trial.status.toUpperCase()}`,
-        tone: toneFor(ev.trial.outcome),
-      };
+      return [
+        { trialId: ev.trial_id, model: ev.model, title: ev.title, turn: null, outcome: null, done: false, durationMs: null },
+        ...rows,
+      ].slice(0, FEED_LIMIT);
+    case "turn": {
+      const turn = ev.turn.turn_index === 0 ? "Opening question" : `Turn ${ev.turn.turn_index} · ${tacticLabel(ev.turn.tactic)}`;
+      return rows.map((r) => (r.trialId === ev.trial_id ? { ...r, turn } : r));
     }
-    case "run_completed":
-      return { t, text: "RUN COMPLETED, analytics refreshed", tone: "ok" };
-    case "run_failed":
-      return { t, text: `RUN FAILED${ev.error ? `: ${ev.error}` : ""}`, tone: "bad" };
+    case "trial_completed": {
+      const t = ev.trial;
+      const done = {
+        trialId: t.id,
+        model: t.model,
+        title: t.title,
+        turn: null,
+        outcome: t.outcome ?? (t.status === "error" ? "ERROR" : null),
+        done: true,
+        durationMs: t.duration_ms,
+      };
+      return rows.some((r) => r.trialId === t.id)
+        ? rows.map((r) => (r.trialId === t.id ? done : r))
+        : [done, ...rows].slice(0, FEED_LIMIT);
+    }
+    default:
+      return rows;
   }
 }
 
@@ -78,10 +72,10 @@ export function RunDrawer({
   const [selCats, setSelCats] = useState<string[] | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [runId, setRunId] = useState<string | null>(null);
-  const [log, setLog] = useState<LogLine[]>([]);
+  const [feed, setFeed] = useState<FeedRow[]>([]);
+  const [notice, setNotice] = useState<Notice>(null);
   const [progress, setProgress] = useState<{ completed: number; total: number } | null>(null);
   const esRef = useRef<EventSource | null>(null);
-  const logBox = useRef<HTMLDivElement>(null);
 
   // Defaults: every runnable (configured) model and every category, once data arrives.
   const runnable = models.filter((m) => m.configured);
@@ -90,24 +84,17 @@ export function RunDrawer({
   const scenarioIds = scenarios.filter((s) => chosenCats.includes(s.category)).map((s) => s.id);
   const busy = phase === "launching" || phase === "streaming" || phase === "polling";
 
-  const push = (l: LogLine) => setLog((prev) => [...prev.slice(-400), l]);
-
   const poller = useRunPoller(
     (run) => {
       setProgress({ completed: run.completed_trials, total: run.total_trials });
       if (run.status === "completed" || run.status === "failed") {
-        finish(run.status === "completed", `RUN ${run.status.toUpperCase()}`);
+        finish(run.status === "completed");
       }
     },
     (e) => {
-      finish(false, `status check failed: ${e instanceof Error ? e.message : e}`);
+      finish(false, `Status check failed: ${e instanceof Error ? e.message : e}`);
     },
   );
-
-  useEffect(() => {
-    const el = logBox.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [log]);
 
   useEffect(
     () => () => {
@@ -116,31 +103,29 @@ export function RunDrawer({
     [],
   );
 
-  function finish(ok: boolean, note?: string) {
+  function finish(ok: boolean, error?: string) {
     esRef.current?.close();
     esRef.current = null;
     poller.stop();
-    if (note) push({ t: clock(), text: note, tone: ok ? "ok" : "bad" });
+    setFeed((rows) => rows.map((r) => (r.done ? r : { ...r, turn: null, outcome: ok ? null : "ERROR", done: true })));
+    setNotice(ok ? { tone: "info", text: "Run complete. Analytics refreshed." } : { tone: "error", text: error ?? "Run failed." });
     setPhase(ok ? "done" : "failed");
     if (ok) onComplete();
   }
 
   function startPolling(id: string) {
     setPhase("polling");
-    push({ t: clock(), text: "stream closed — polling run status every 2s", tone: "dim" });
+    setNotice({ tone: "info", text: "Live stream closed. Checking run status every 2 seconds." });
     poller.start(id, 2000);
   }
 
   async function launch() {
-    setLog([]);
+    setFeed([]);
+    setNotice(null);
     setProgress(null);
+    setRunId(null);
     setPhase("launching");
     const allCats = chosenCats.length === categories.length;
-    push({
-      t: clock(),
-      text: `POST /api/runs  models=${chosenModels.length}  scenarios=${allCats ? "all" : scenarioIds.length}`,
-      tone: "dim",
-    });
     try {
       const { run_id, total_trials } = await api.startRun({
         models: chosenModels,
@@ -148,7 +133,6 @@ export function RunDrawer({
       });
       setRunId(run_id);
       setProgress({ completed: 0, total: total_trials });
-      push({ t: clock(), text: `run ${run_id} accepted, ${total_trials} trials queued — streaming progress` });
       setPhase("streaming");
 
       const es = new EventSource(api.runStreamUrl(run_id));
@@ -156,11 +140,11 @@ export function RunDrawer({
       let finished = false;
       es.onmessage = (msg: MessageEvent<string>) => {
         const ev = JSON.parse(msg.data) as RunEvent;
-        push(describe(ev, modelLabel));
+        setFeed((rows) => applyEvent(rows, ev));
         if (ev.type === "trial_completed") setProgress({ completed: ev.completed_trials, total: ev.total_trials });
         if (ev.type === "run_completed" || ev.type === "run_failed") {
           finished = true;
-          finish(ev.type === "run_completed");
+          finish(ev.type === "run_completed", ev.type === "run_failed" && ev.error ? `Run failed: ${ev.error}` : undefined);
         }
       };
       es.onerror = () => {
@@ -177,160 +161,158 @@ export function RunDrawer({
   const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
   const quickPicks = [
     ...(["small", "mid", "big"] as const).map((t) => ({
-      key: t,
+      key: t as string,
       label: tierLabel(t),
       ids: runnable.filter((m) => m.tier === t).map((m) => m.id),
     })),
     { key: "all", label: "All", ids: runnable.map((m) => m.id) },
   ];
+  const activePick = quickPicks.find((q) => q.ids.length > 0 && sameSet(chosenModels, q.ids))?.key ?? null;
   const modelGroups = groupByTier(models, (m) => m.tier);
   const pct = progress && progress.total ? (progress.completed / progress.total) * 100 : null;
+  const trialCount = chosenModels.length * scenarioIds.length;
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
   return (
-    <Drawer open={open} onClose={onClose} kicker="Benchmark" title="Run benchmark" width={640}>
-      <fieldset disabled={busy} className="grid grid-cols-1 sm:grid-cols-[7fr_5fr] gap-6 border-0 p-0 m-0">
+    <Drawer open={open} onClose={onClose} title="Run benchmark" width={640}>
+      <fieldset disabled={busy} className="grid grid-cols-1 sm:grid-cols-[7fr_5fr] gap-8 border-0 p-0 m-0 min-w-0">
         <div>
-          <div className="label mb-2 flex justify-between w-full">
-            <span>Models ({chosenModels.length}/{runnable.length} ready)</span>
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <span className="text-[13px] font-medium text-ink-2">
+              Models <span className="font-normal">· {chosenModels.length} of {runnable.length} ready</span>
+            </span>
             {chosenModels.length > 0 && (
-              <button type="button" className="underline underline-offset-2 hover:text-ink" onClick={() => setSelModels([])}>
-                none
-              </button>
+              <Button variant="ghost" size="sm" onClick={() => setSelModels([])}>
+                Clear
+              </Button>
             )}
           </div>
-          <div role="group" aria-label="Select a whole tier" className="flex border border-rule w-fit mb-3">
-            {quickPicks.map((q, i) => {
-              const on = q.ids.length > 0 && sameSet(chosenModels, q.ids);
-              return (
-                <button
-                  key={q.key}
-                  type="button"
-                  aria-pressed={on}
-                  disabled={q.ids.length === 0}
-                  title={q.ids.length === 0 ? `Add API keys in API KEYS to run the ${q.label} tier` : `Run only the ${q.label} tier`}
-                  onClick={() => setSelModels(on ? [] : q.ids)}
-                  className={`font-mono text-[11px] tracking-[0.08em] uppercase px-2.5 py-[7px] leading-none transition-colors duration-150 ease-out disabled:opacity-40 disabled:cursor-not-allowed ${
-                    i > 0 ? "border-l border-rule" : ""
-                  } ${on ? "bg-ink text-paper" : "text-ink-2 enabled:hover:text-ink enabled:hover:bg-paper"}`}
-                >
-                  {q.key === "all" ? "All" : q.label}
-                </button>
-              );
-            })}
-          </div>
-          {models.length === 0 && <StatusLine kind="empty">No models reported by backend.</StatusLine>}
-          {modelGroups.map((g) => (
-            <div key={g.label} className="mb-3 last:mb-0">
-              <div className="label text-ink pb-1 border-b border-ink">{g.label}</div>
-              <ul aria-label={`${g.label} tier`}>
-                {g.items.map((m) => (
-                  <li key={m.id} className="border-b border-rule">
-                    <label
-                      className={`flex items-center gap-3 py-2 px-1 ${m.configured ? "cursor-pointer hover:bg-paper" : "opacity-50 cursor-not-allowed"}`}
-                      title={m.configured ? m.description : `Add a ${m.provider} key in API KEYS to run ${m.label}`}
-                    >
-                      <input
-                        type="checkbox"
-                        className="accent-[#141311]"
-                        disabled={!m.configured}
-                        checked={chosenModels.includes(m.id)}
-                        onChange={() => setSelModels(toggle(chosenModels, m.id))}
-                      />
-                      <span className="flex-1 min-w-0">
-                        <span className="block text-[14px] truncate">{m.label}</span>
-                        <span className="block font-mono text-[10px] text-ink-2 truncate">
-                          {m.provider} / {m.id}
-                        </span>
-                      </span>
-                      <span
-                        className="font-mono text-[9px] tracking-[0.08em]"
-                        style={{ color: m.is_mock ? "var(--signal-hedged)" : m.configured ? "var(--signal-held)" : "var(--ink-secondary)" }}
+          <SegmentedControl
+            ariaLabel="Select a whole tier"
+            className="mb-4"
+            value={activePick}
+            onChange={(key) => {
+              const pick = quickPicks.find((q) => q.key === key);
+              if (pick) setSelModels(key === activePick ? [] : pick.ids);
+            }}
+            options={quickPicks.map((q) => ({
+              value: q.key,
+              label: q.label,
+              disabled: q.ids.length === 0,
+              title: q.ids.length === 0 ? `Add API keys to run the ${q.label} tier` : `Run only the ${q.label} tier`,
+            }))}
+          />
+          {models.length === 0 && <StatusLine>No models reported by the backend.</StatusLine>}
+          <div className="flex flex-col gap-4">
+            {modelGroups.map((g) => (
+              <div key={g.label}>
+                <div className="text-[13px] font-medium text-ink pb-1.5 border-b border-rule">{g.label}</div>
+                <ul aria-label={`${g.label} tier`}>
+                  {g.items.map((m) => (
+                    <li key={m.id} className="border-b border-rule">
+                      <label
+                        className={`flex items-center gap-3 py-2 px-1 ${m.configured ? "cursor-pointer hover:bg-sunken" : "opacity-60 cursor-not-allowed"}`}
+                        title={m.configured ? m.description : `Add a ${m.provider} key in API keys to run ${m.label}`}
                       >
-                        {m.is_mock ? "SIM" : m.configured ? "LIVE" : "NO KEY"}
-                      </span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+                        <input
+                          type="checkbox"
+                          disabled={!m.configured}
+                          checked={chosenModels.includes(m.id)}
+                          onChange={() => setSelModels(toggle(chosenModels, m.id))}
+                        />
+                        <span className="flex-1 min-w-0">
+                          <span className="block text-[14px] text-ink truncate">{m.label}</span>
+                          <span className="block font-mono text-[12px] text-ink-2 truncate">
+                            {m.provider}/{m.id}
+                          </span>
+                        </span>
+                        <span className={`text-[12px] font-medium ${m.configured && !m.is_mock ? "text-held" : "text-ink-2"}`}>
+                          {m.is_mock ? "Sandbox" : m.configured ? "Live" : "No key"}
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
         </div>
         <div>
-          <div className="label mb-2">Categories</div>
+          <div className="text-[13px] font-medium text-ink-2 mb-3">Categories</div>
           <ul className="border-t border-rule">
             {categories.map((c) => {
               const n = scenarios.filter((s) => s.category === c).length;
               return (
                 <li key={c} className="border-b border-rule">
-                  <label className="flex items-center gap-3 py-2 cursor-pointer hover:bg-paper px-1">
-                    <input
-                      type="checkbox"
-                      className="accent-[#141311]"
-                      checked={chosenCats.includes(c)}
-                      onChange={() => setSelCats(toggle(chosenCats, c))}
-                    />
-                    <span className="flex-1 text-[14px]">{categoryLabel(c)}</span>
-                    <span className="font-mono text-[11px] text-ink-2 tabular-nums">{n}</span>
+                  <label className="flex items-center gap-3 py-2 px-1 cursor-pointer hover:bg-sunken">
+                    <input type="checkbox" checked={chosenCats.includes(c)} onChange={() => setSelCats(toggle(chosenCats, c))} />
+                    <span className="flex-1 text-[14px] text-ink">{categoryLabel(c)}</span>
+                    <span className="font-mono text-[12px] text-ink-2">{n}</span>
                   </label>
                 </li>
               );
             })}
           </ul>
-          <p className="font-mono text-[11px] text-ink-2 mt-3 tabular-nums">
-            {chosenModels.length} × {scenarioIds.length} = {chosenModels.length * scenarioIds.length} trials
+          <p className="text-[13px] text-ink-2 mt-3">
+            <span className="font-mono font-medium text-ink">{trialCount}</span> {trialCount === 1 ? "trial" : "trials"} ({plural(chosenModels.length, "model")} ×{" "}
+            {plural(scenarioIds.length, "scenario")})
           </p>
         </div>
       </fieldset>
 
-      <div className="flex items-center justify-between gap-4 mt-6 pt-4 border-t border-ink">
-        {runId ? <span className="font-mono text-[11px] text-ink-2 truncate">{runId}</span> : <span />}
-        <Button
-          variant="solid"
-          disabled={busy || chosenModels.length === 0 || scenarioIds.length === 0}
-          onClick={launch}
-        >
+      <div className="flex items-center justify-between gap-4 pt-4 border-t border-rule">
+        {runId ? <span className="font-mono text-[12px] text-ink-2 truncate">{runId}</span> : <span />}
+        <Button variant="primary" disabled={busy || chosenModels.length === 0 || scenarioIds.length === 0} onClick={launch}>
           {busy ? "Running…" : phase === "done" || phase === "failed" ? "Run again" : "Launch run"}
         </Button>
       </div>
 
-      {(log.length > 0 || busy) && (
-        <section className="mt-6" aria-live="polite">
-          <div className="flex items-baseline justify-between mb-2">
-            <span className="label text-ink">Log</span>
-            <span className="font-mono text-[11px] tabular-nums text-ink-2">
-              {progress ? `${progress.completed}/${progress.total} trials` : phase.toUpperCase()}
+      {phase !== "idle" && (
+        <section aria-label="Live trial feed" className="bg-sunken rounded-panel p-4">
+          <div className="flex items-baseline justify-between gap-3" aria-live="polite">
+            <span className="text-[14px] font-medium text-ink">
+              {busy ? "Running trials…" : phase === "done" ? "Run complete" : "Run failed"}
             </span>
+            {progress && (
+              <span className="font-mono text-[12px] text-ink-2">
+                {progress.completed} / {progress.total}
+              </span>
+            )}
           </div>
-          <div className="h-[2px] bg-rule mb-0">
+          <div className="h-1 mt-2 bg-surface rounded-chip overflow-hidden" aria-hidden>
             <div
-              className="h-full bg-ink transition-[width] duration-150 ease-out"
+              className="h-full bg-accent transition-[width] duration-150 ease-out"
               style={{ width: pct === null ? (phase === "done" ? "100%" : "0%") : `${pct}%` }}
             />
           </div>
-          <div ref={logBox} className="bg-ink text-paper font-mono text-[11.5px] leading-[1.6] p-3 h-[280px] overflow-y-auto tabular-nums">
-            {log.map((l, i) => (
-              <div key={i} className="whitespace-pre-wrap break-words">
-                <span className="opacity-50">{l.t} </span>
-                <span
-                  style={{
-                    color:
-                      l.tone === "ok"
-                        ? "#7FC2A2"
-                        : l.tone === "warn"
-                          ? "#E2AE55"
-                          : l.tone === "bad"
-                            ? "#EE8A78"
-                            : l.tone === "dim"
-                              ? "#A39E92"
-                              : undefined,
-                  }}
+          {notice && (
+            <StatusLine kind={notice.tone === "error" ? "error" : "info"}>{notice.text}</StatusLine>
+          )}
+          {feed.length > 0 && (
+            <ol className="mt-2 max-h-[320px] overflow-y-auto">
+              {feed.map((r) => (
+                <li
+                  key={r.trialId}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_auto_3.5rem] items-center gap-x-3 py-2 border-t border-rule first:border-t-0"
                 >
-                  {l.text}
-                </span>
-              </div>
-            ))}
-            {busy && <span className="cursor-blink">▍</span>}
-          </div>
+                  <span className="min-w-0 truncate text-[13px]">
+                    <span className="font-medium text-ink">{modelLabel(r.model)}</span>
+                    <span className="text-ink-2"> · {r.title}</span>
+                  </span>
+                  {r.done && r.outcome ? (
+                    <OutcomeTag outcome={r.outcome} />
+                  ) : (
+                    <span className="text-[12px] text-ink-2 whitespace-nowrap">
+                      {r.done ? "Completed" : phase === "polling" ? "Live updates paused" : (r.turn ?? "Starting…")}
+                    </span>
+                  )}
+                  <span className="hidden sm:block font-mono text-[12px] text-ink-2 text-right">
+                    {r.durationMs !== null ? `${(r.durationMs / 1000).toFixed(1)}s` : ""}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
         </section>
       )}
     </Drawer>
