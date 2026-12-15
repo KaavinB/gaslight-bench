@@ -177,8 +177,8 @@ export function Replay() {
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)] gap-4 lg:gap-6 lg:h-[calc(100vh-var(--masthead-h)-152px)] lg:min-h-[520px]">
-        <aside aria-label="Conversations" className="flex flex-col min-h-0 bg-surface rounded-panel overflow-hidden">
-          <div className="shrink-0 border-b border-rule p-4 space-y-3">
+        <aside aria-label="Conversations" className="flex flex-col min-h-0 bg-surface rounded-panel">
+          <div className="shrink-0 border-b border-rule p-4 space-y-3 rounded-t-panel">
             <div className="flex items-end gap-2">
               <div className="flex-1 min-w-0">
                 <Select
@@ -241,7 +241,7 @@ export function Replay() {
             </div>
           </div>
 
-          <div ref={listRef} className="relative flex-1 min-h-0 overflow-y-auto max-h-[40vh] lg:max-h-none">
+          <div ref={listRef} className="relative flex-1 min-h-0 overflow-y-auto max-h-[40vh] lg:max-h-none rounded-b-panel">
             {list.error && (
               <div className="px-4">
                 <StatusLine kind="error" onRetry={list.reload}>

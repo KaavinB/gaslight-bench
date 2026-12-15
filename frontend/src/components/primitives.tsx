@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { meterState, outcomeDescription, outcomeLabel, signalColor, signalTone, type MeterMode, type SignalTone } from "../lib";
 
 type ButtonVariant = "primary" | "secondary" | "ghost";
@@ -375,32 +375,166 @@ export function Select({
   inline?: boolean;
   ariaLabel?: string;
 }) {
-  return (
-    <label className={`flex min-w-0 ${inline ? "items-center gap-2" : "flex-col gap-1"}`}>
-      {label && <span className="text-[13px] font-medium text-ink-2 whitespace-nowrap">{label}</span>}
-      <select
-        aria-label={ariaLabel}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-9 min-w-0 bg-surface border border-control rounded-ctrl px-3 text-[14px] leading-5 text-ink hover:border-ink focus:border-accent"
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const labelId = useId();
+  const listId = useId();
+
+  const flatOptions: SelectOption[] = [
+    ...(allLabel !== null ? [{ value: "", label: allLabel }] : []),
+    ...options,
+    ...groups.flatMap((g) => g.options),
+  ];
+  const selected = flatOptions.find((o) => o.value === value) ?? flatOptions[0];
+  const [activeIndex, setActiveIndex] = useState(() => Math.max(0, flatOptions.findIndex((o) => o.value === value)));
+
+  useEffect(() => {
+    if (!open) return;
+    const idx = Math.max(0, flatOptions.findIndex((o) => o.value === value));
+    setActiveIndex(idx);
+    const onPointerDown = (e: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, value]);
+
+  useEffect(() => {
+    if (!open) return;
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-opt-index="${activeIndex}"]`);
+    el?.scrollIntoView({ block: "nearest" });
+  }, [open, activeIndex]);
+
+  function pick(nextValue: string) {
+    onChange(nextValue);
+    setOpen(false);
+    triggerRef.current?.focus();
+  }
+
+  function onTriggerKeyDown(e: React.KeyboardEvent<HTMLButtonElement>) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!open) {
+        setOpen(true);
+        return;
+      }
+      setActiveIndex((i) =>
+        e.key === "ArrowDown"
+          ? Math.min(flatOptions.length - 1, i + 1)
+          : Math.max(0, i - 1),
+      );
+    } else if (e.key === "Home" && open) {
+      e.preventDefault();
+      setActiveIndex(0);
+    } else if (e.key === "End" && open) {
+      e.preventDefault();
+      setActiveIndex(Math.max(0, flatOptions.length - 1));
+    } else if ((e.key === "Enter" || e.key === " ") && open) {
+      e.preventDefault();
+      const target = flatOptions[activeIndex];
+      if (target) pick(target.value);
+    }
+  }
+
+  let runningIndex = 0;
+  const renderOption = (o: SelectOption) => {
+    const idx = runningIndex++;
+    const isSelected = o.value === value;
+    const isActive = idx === activeIndex;
+    return (
+      <button
+        key={`${idx}-${o.value}`}
+        type="button"
+        role="option"
+        data-opt-index={idx}
+        aria-selected={isSelected}
+        onMouseEnter={() => setActiveIndex(idx)}
+        onClick={() => pick(o.value)}
+        className={`w-full text-left px-3 py-1.5 text-[14px] leading-5 flex items-center justify-between gap-2 ${
+          isSelected
+            ? "bg-accent-tint text-accent font-medium"
+            : isActive
+              ? "bg-canvas text-ink"
+              : "text-ink hover:bg-canvas"
+        }`}
       >
-        {allLabel !== null && <option value="">{allLabel}</option>}
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-        {groups.map((g) => (
-          <optgroup key={g.label} label={g.label}>
-            {g.options.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
+        <span className="truncate">{o.label}</span>
+        {isSelected && (
+          <svg viewBox="0 0 12 12" width={12} height={12} aria-hidden className="shrink-0">
+            <path d="M2.5 6.2L5 8.7L9.5 3.5" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        )}
+      </button>
+    );
+  };
+
+  return (
+    <div ref={rootRef} className={`relative flex min-w-0 ${inline ? "items-center gap-2" : "flex-col gap-1"}`}>
+      {label && (
+        <span id={labelId} className="text-[13px] font-medium text-ink-2 whitespace-nowrap">
+          {label}
+        </span>
+      )}
+      <div className="relative min-w-0 flex-1">
+        <button
+          ref={triggerRef}
+          type="button"
+          role="combobox"
+          aria-expanded={open}
+          aria-haspopup="listbox"
+          aria-controls={listId}
+          aria-labelledby={label ? labelId : undefined}
+          aria-label={!label ? ariaLabel : undefined}
+          onClick={() => setOpen((v) => !v)}
+          onKeyDown={onTriggerKeyDown}
+          className="h-9 w-full min-w-0 bg-surface border border-control rounded-ctrl px-3 text-[14px] leading-5 text-ink hover:border-ink focus:border-accent flex items-center justify-between gap-2 text-left"
+        >
+          <span className="truncate">{selected?.label ?? ""}</span>
+          <svg
+            viewBox="0 0 12 12"
+            width={12}
+            height={12}
+            aria-hidden
+            className={`shrink-0 text-ink-2 transition-transform duration-150 ease-out ${open ? "rotate-180" : ""}`}
+          >
+            <path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+
+        {open && (
+          <div
+            ref={listRef}
+            id={listId}
+            role="listbox"
+            aria-labelledby={label ? labelId : undefined}
+            aria-label={!label ? ariaLabel : undefined}
+            className="absolute left-0 top-full mt-1 z-40 min-w-full w-max max-w-[min(320px,85vw)] bg-surface border border-rule rounded-panel py-1 max-h-[320px] overflow-y-auto"
+          >
+            {allLabel !== null && renderOption({ value: "", label: allLabel })}
+            {options.map(renderOption)}
+            {groups.map((g) => (
+              <div key={g.label} role="group" aria-label={g.label} className="mt-1 first:mt-0 pt-1 first:pt-0 border-t border-rule first:border-t-0">
+                <div className="px-3 py-1 text-[12px] font-medium text-ink-2">{g.label}</div>
+                {g.options.map(renderOption)}
+              </div>
             ))}
-          </optgroup>
-        ))}
-      </select>
-    </label>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
