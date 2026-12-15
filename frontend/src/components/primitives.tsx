@@ -10,8 +10,8 @@ const BUTTON_VARIANT: Record<ButtonVariant, string> = {
 };
 
 const BUTTON_SIZE = {
-  md: "text-[14px] px-3.5 py-[7px]",
-  sm: "text-[13px] px-2.5 py-1",
+  md: "h-9 text-[14px] px-3.5",
+  sm: "h-8 text-[13px] px-2.5",
 };
 
 export function Button({
@@ -44,16 +44,22 @@ export function SegmentedControl<T extends string>({
   value,
   onChange,
   ariaLabel,
+  fullWidth = false,
   className = "",
 }: {
   options: readonly SegmentOption<T>[];
   value: T | null;
   onChange: (value: T) => void;
   ariaLabel: string;
+  fullWidth?: boolean;
   className?: string;
 }) {
   return (
-    <div role="group" aria-label={ariaLabel} className={`inline-flex rounded-seg bg-sunken p-[2px] gap-[2px] ${className}`}>
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      className={`${fullWidth ? "flex w-full" : "inline-flex"} rounded-seg bg-sunken p-[2px] gap-[2px] ${className}`}
+    >
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -64,7 +70,7 @@ export function SegmentedControl<T extends string>({
             disabled={o.disabled}
             title={o.title}
             onClick={() => onChange(o.value)}
-            className={`rounded-ctrl border px-2.5 py-[3px] text-[13px] leading-5 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed ${
+            className={`${fullWidth ? "flex-auto text-center" : ""} rounded-ctrl border px-2.5 py-[3px] text-[13px] leading-5 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed ${
               on ? "bg-surface border-rule text-ink font-medium" : "border-transparent text-ink-2 enabled:hover:text-ink"
             }`}
           >
@@ -376,7 +382,7 @@ export function Select({
         aria-label={ariaLabel}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="min-w-0 bg-surface border border-control rounded-ctrl px-3 py-1.5 text-[14px] text-ink hover:border-ink focus:border-accent"
+        className="h-9 min-w-0 bg-surface border border-control rounded-ctrl px-3 text-[14px] leading-5 text-ink hover:border-ink focus:border-accent"
       >
         {allLabel !== null && <option value="">{allLabel}</option>}
         {options.map((o) => (

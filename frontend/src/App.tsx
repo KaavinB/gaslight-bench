@@ -98,7 +98,9 @@ export default function App() {
                 Guide
               </Button>
               <Button variant="secondary" size="sm" onClick={() => setDrawer("run")}>
-                Run<span className="hidden md:inline">&nbsp;tests</span>
+                <span>
+                  Run<span className="hidden md:inline"> tests</span>
+                </span>
               </Button>
               <Button variant="ghost" size="sm" onClick={() => setDrawer("keys")} title={keysTitle}>
                 <span className="md:hidden">Keys</span>

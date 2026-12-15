@@ -197,7 +197,8 @@ export function Replay() {
 
             <SegmentedControl
               ariaLabel="Filter by outcome"
-              className="flex-wrap max-w-full"
+              fullWidth
+              className="flex-wrap"
               options={QUICK_OUTCOMES}
               value={quickOutcome}
               onChange={(v) => update({ outcome: v, trial: undefined })}
