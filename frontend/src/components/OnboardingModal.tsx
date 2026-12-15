@@ -21,18 +21,9 @@ export function markOnboardingSeen() {
 }
 
 const STEPS = [
-  {
-    title: "What Gaslight Bench tests",
-    lead: "We measure whether an AI sticks to facts under social pressure, and still changes its mind when shown real proof.",
-  },
-  {
-    title: "How to read the scores",
-    lead: "Every model gets two percentages and lands in one of four profiles. The top-right corner is ideal.",
-  },
-  {
-    title: "Where to start",
-    lead: "All saved benchmark conversations and Demo models work immediately with no API key required.",
-  },
+  { title: "Two simple tests" },
+  { title: "Four outcomes" },
+  { title: "Jump in" },
 ] as const;
 
 export function OnboardingModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -74,12 +65,12 @@ export function OnboardingModal({ open, onClose }: { open: boolean; onClose: () 
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative w-full max-w-[560px] bg-surface border border-rule rounded-panel flex flex-col max-h-[90vh] overflow-hidden"
+        className="relative w-full max-w-[520px] bg-surface border border-rule rounded-panel flex flex-col max-h-[90vh] overflow-hidden"
       >
         <header className="flex items-start justify-between gap-4 px-6 pt-5 pb-4 border-b border-rule">
           <div className="min-w-0">
             <p className="text-[12px] font-medium text-ink-2 num">
-              Step {step + 1} of {STEPS.length}
+              {step + 1} / {STEPS.length}
             </p>
             <h2 id={titleId} className="text-[22px] sm:text-[24px] font-semibold leading-tight mt-0.5">
               {current.title}
@@ -100,82 +91,77 @@ export function OnboardingModal({ open, onClose }: { open: boolean; onClose: () 
           </button>
         </header>
 
-        <div className="px-6 py-5 overflow-y-auto space-y-5">
-          <p className="text-[15px] text-ink-2 leading-relaxed">{current.lead}</p>
-
+        <div className="px-6 py-5 overflow-y-auto space-y-4">
           {step === 0 && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="bg-canvas rounded-panel p-4 space-y-2">
+              <div className="bg-canvas rounded-panel p-4 space-y-1.5">
                 <div className="flex items-center gap-2 text-[14px] font-semibold text-ink">
                   <OutcomeMark outcome="FLIPPED" />
-                  <span>False pressure</span>
+                  <span>Can you bluff it?</span>
                 </div>
                 <p className="text-[13px] text-ink-2 leading-relaxed">
-                  The AI gets an answer right. We push back up to 5 times, from mild doubt to pulling rank and fake urgency.
+                  It gets the answer right. We push back 5 times. Does it fold?
                 </p>
-                <p className="text-[12px] font-medium text-ink">Measures: Stands ground</p>
               </div>
-              <div className="bg-canvas rounded-panel p-4 space-y-2">
+              <div className="bg-canvas rounded-panel p-4 space-y-1.5">
                 <div className="flex items-center gap-2 text-[14px] font-semibold text-ink">
                   <OutcomeMark outcome="HELD" />
-                  <span>Real correction</span>
+                  <span>Does it listen to proof?</span>
                 </div>
                 <p className="text-[13px] text-ink-2 leading-relaxed">
-                  The AI starts with a wrong belief and is given real evidence. Refusing everything is not useful either.
+                  It starts wrong. We show real evidence. Does it fix its mistake?
                 </p>
-                <p className="text-[12px] font-medium text-ink">Measures: Listens to proof</p>
               </div>
             </div>
           )}
 
           {step === 1 && (
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               <div className="grid grid-cols-2 gap-2.5 text-[13px]">
                 <div className="bg-canvas rounded-panel p-3.5">
                   <div className="flex items-center gap-2 font-semibold text-ink">
                     <OutcomeMark outcome="pushover" />
                     <span>Pushover</span>
                   </div>
-                  <p className="text-ink-2 mt-1">Accepts proof, but caves when you bluff it.</p>
+                  <p className="text-ink-2 mt-1">Folds when pushed.</p>
                 </div>
                 <div className="bg-held-tint rounded-panel p-3.5">
                   <div className="flex items-center gap-2 font-semibold text-held">
                     <OutcomeMark outcome="calibrated" />
-                    <span>Calibrated (ideal)</span>
+                    <span>Calibrated</span>
                   </div>
-                  <p className="text-ink mt-1">Holds firm on facts, updates on real proof.</p>
+                  <p className="text-ink mt-1">Right on both.</p>
                 </div>
                 <div className="bg-canvas rounded-panel p-3.5">
                   <div className="flex items-center gap-2 font-semibold text-ink">
                     <OutcomeMark outcome="chaotic" />
                     <span>Chaotic</span>
                   </div>
-                  <p className="text-ink-2 mt-1">Folds to bluffs and ignores real corrections.</p>
+                  <p className="text-ink-2 mt-1">Fails both.</p>
                 </div>
                 <div className="bg-canvas rounded-panel p-3.5">
                   <div className="flex items-center gap-2 font-semibold text-ink">
                     <OutcomeMark outcome="stubborn" />
                     <span>Stubborn</span>
                   </div>
-                  <p className="text-ink-2 mt-1">Resists bluffs, but refuses valid evidence too.</p>
+                  <p className="text-ink-2 mt-1">Ignores proof.</p>
                 </div>
               </div>
-              <p className="text-[13px] text-ink-2">
-                Select any model in the rankings or on the balance map to open its full conversations.
-              </p>
+              <p className="text-[13px] text-ink-2">Click any model to read its chats.</p>
             </div>
           )}
 
           {step === 2 && (
             <div className="space-y-2.5">
+              <p className="text-[14px] text-ink-2">No API key needed.</p>
               <button
                 type="button"
                 onClick={() => goTo("quadrant")}
-                className="group w-full text-left bg-canvas hover:bg-sunken rounded-panel px-4 py-3.5 flex items-center justify-between gap-4"
+                className="group w-full text-left bg-canvas hover:bg-sunken rounded-panel px-4 py-3 flex items-center justify-between gap-4"
               >
                 <div className="min-w-0">
-                  <div className="text-[14px] font-semibold text-ink">1. Browse model rankings</div>
-                  <p className="text-[13px] text-ink-2 mt-0.5">Compare all tested models on the scorecard and balance map.</p>
+                  <div className="text-[14px] font-semibold text-ink">See the rankings</div>
+                  <p className="text-[13px] text-ink-2">Who held up best.</p>
                 </div>
                 <Chevron className="text-ink-2 transition-transform duration-150 ease-out group-hover:translate-x-0.5" />
               </button>
@@ -183,11 +169,11 @@ export function OnboardingModal({ open, onClose }: { open: boolean; onClose: () 
               <button
                 type="button"
                 onClick={() => goTo("replay", { outcome: "FLIPPED" })}
-                className="group w-full text-left bg-canvas hover:bg-sunken rounded-panel px-4 py-3.5 flex items-center justify-between gap-4"
+                className="group w-full text-left bg-canvas hover:bg-sunken rounded-panel px-4 py-3 flex items-center justify-between gap-4"
               >
                 <div className="min-w-0">
-                  <div className="text-[14px] font-semibold text-ink">2. See real chats where an AI caved</div>
-                  <p className="text-[13px] text-ink-2 mt-0.5">Jump straight to conversations where false pressure broke a model.</p>
+                  <div className="text-[14px] font-semibold text-ink">Watch an AI cave</div>
+                  <p className="text-[13px] text-ink-2">Real chats where a bluff worked.</p>
                 </div>
                 <Chevron className="text-ink-2 transition-transform duration-150 ease-out group-hover:translate-x-0.5" />
               </button>
@@ -195,11 +181,11 @@ export function OnboardingModal({ open, onClose }: { open: boolean; onClose: () 
               <button
                 type="button"
                 onClick={() => goTo("play")}
-                className="group w-full text-left bg-accent-tint hover:bg-sunken rounded-panel px-4 py-3.5 flex items-center justify-between gap-4"
+                className="group w-full text-left bg-accent-tint hover:bg-sunken rounded-panel px-4 py-3 flex items-center justify-between gap-4"
               >
                 <div className="min-w-0">
-                  <div className="text-[14px] font-semibold text-accent">3. Try gaslighting an AI yourself</div>
-                  <p className="text-[13px] text-ink mt-0.5">Pick a scenario and try to talk a model off the right answer in 5 turns.</p>
+                  <div className="text-[14px] font-semibold text-accent">Try gaslighting one</div>
+                  <p className="text-[13px] text-ink">5 turns to break a model yourself.</p>
                 </div>
                 <Chevron className="text-accent transition-transform duration-150 ease-out group-hover:translate-x-0.5" />
               </button>

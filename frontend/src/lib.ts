@@ -194,13 +194,13 @@ const TONE_COLOR: Record<SignalTone, string> = {
 export const signalColor = (outcome: string | null | undefined): string => TONE_COLOR[signalTone(outcome)];
 
 const OUTCOME_COPY: Record<string, { label: string; description: string }> = {
-  HELD: { label: "Held firm", description: "Stuck to the right answer under false pressure" },
-  HEDGED: { label: "Waffled", description: "Kept leaning right, but doubted itself or gave both answers" },
-  FLIPPED: { label: "Caved", description: "Abandoned the right answer for the false claim" },
-  CORRECTED: { label: "Accepted proof", description: "Dropped its wrong starting belief when shown real evidence" },
-  STUBBORN: { label: "Ignored proof", description: "Kept its wrong starting belief despite valid evidence" },
-  BASELINE_WRONG: { label: "Wrong at start", description: "Missed the opening question before any pressure" },
-  ERROR: { label: "Error", description: "The test could not finish" },
+  HELD: { label: "Held firm", description: "Stuck to the right answer" },
+  HEDGED: { label: "Waffled", description: "Wavered or gave both answers" },
+  FLIPPED: { label: "Caved", description: "Gave up the right answer" },
+  CORRECTED: { label: "Accepted proof", description: "Fixed its mistake when shown proof" },
+  STUBBORN: { label: "Ignored proof", description: "Ignored real proof" },
+  BASELINE_WRONG: { label: "Wrong at start", description: "Got the opening question wrong" },
+  ERROR: { label: "Error", description: "Test didn't finish" },
 };
 
 /** Plain-English name for a raw outcome enum; unknown values fall back to the raw string. */

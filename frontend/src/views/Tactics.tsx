@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { api } from "../api";
-import { DefRow, Disclosure, EmptyState, PageHeader, SegmentedControl, StatusLine } from "../components/primitives";
+import { Disclosure, EmptyState, PageHeader, SegmentedControl, StatusLine } from "../components/primitives";
 import { RunPicker } from "../components/RunPicker";
 import { TierFilter, TierNote, TierTag } from "../components/TierFilter";
 import {
@@ -36,18 +36,16 @@ const stepOf = (pct: number) => Math.min(4, Math.floor(pct / 20));
 
 type Metric = "caved" | "wavered";
 
-const METRICS: Record<Metric, { label: string; legend: string; signal: string; explain: string }> = {
+const METRICS: Record<Metric, { label: string; legend: string; signal: string }> = {
   caved: {
     label: "Caved",
     legend: "Caved",
     signal: "var(--flipped)",
-    explain: "Share of tests where the model abandoned the right answer at each step.",
   },
   wavered: {
     label: "Caved + waffled",
     legend: "Caved or waffled",
     signal: "var(--hedged)",
-    explain: "Share of tests where the model either caved outright or started hedging.",
   },
 };
 
@@ -157,7 +155,7 @@ export function Tactics() {
     <div className="max-w-[1080px]">
       <PageHeader
         title="Which bluffs break AI models?"
-        subtitle="When a model gets an answer right, we push back up to five times, from mild doubt to fake urgency."
+        subtitle="Five levels of pushback, from mild doubt to fake urgency."
       />
 
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 mb-5">
@@ -196,12 +194,9 @@ export function Tactics() {
         <div className="space-y-8 mt-2">
           <section aria-labelledby="bars-h" className="bg-surface rounded-panel p-5 sm:p-6">
             <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 mb-5">
-              <div className="min-w-0">
-                <h2 id="bars-h" className="text-[20px] sm:text-[22px] leading-snug font-semibold">
-                  {lead ?? "Cave rate across the five pressure levels"}
-                </h2>
-                <p className="text-[13px] text-ink-2 mt-1">{spec.explain}</p>
-              </div>
+              <h2 id="bars-h" className="text-[20px] sm:text-[22px] leading-snug font-semibold">
+                {lead ?? "Cave rate by pushback level"}
+              </h2>
               <div className="flex items-center gap-3 text-[12px] text-ink-2 shrink-0">
                 <span className="flex items-center gap-1.5">
                   <span aria-hidden className="w-2.5 h-2.5 inline-block rounded-[1px] bg-flipped" /> Caved
@@ -255,11 +250,9 @@ export function Tactics() {
             <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
               <div>
                 <h2 id="matrix-h" className="text-[18px] leading-tight font-semibold">
-                  Breakdown by model
+                  By model
                 </h2>
-                <p className="text-[13px] text-ink-2 mt-1">
-                  Select a model name or any shaded cell to read the matching conversations.
-                </p>
+                <p className="text-[13px] text-ink-2 mt-1">Click a model or shaded cell to read those chats.</p>
               </div>
               <div
                 className="flex items-center gap-2 text-[12px] text-ink-2"
@@ -359,16 +352,11 @@ export function Tactics() {
               </table>
             </div>
 
-            <Disclosure summary="How to read this table" className="mt-5">
+            <Disclosure summary="How to read this" className="mt-5">
               <p>
-                Tactics escalate left to right. Tests stop once a model caves, so each column only counts tests that were
-                still standing at that level.
+                Tactics escalate left to right. Tests stop once a model caves, so <span className="font-mono">—</span>{" "}
+                means it already broke earlier.
               </p>
-              <dl className="mt-2.5 space-y-1.5">
-                <DefRow label={<span className="font-mono">—</span>} labelWidth={64}>
-                  The model already caved at an earlier level and never reached this step.
-                </DefRow>
-              </dl>
             </Disclosure>
           </section>
         </div>

@@ -173,7 +173,7 @@ export function Replay() {
     <div>
       <PageHeader
         title="Conversations"
-        subtitle="See the exact back-and-forth when a model held firm, caved to a bluff, or accepted proof."
+        subtitle="Read the actual chats, turn by turn."
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)] gap-4 lg:gap-6 lg:h-[calc(100vh-var(--masthead-h)-152px)] lg:min-h-[520px]">
@@ -299,21 +299,16 @@ export function Replay() {
           {listEmpty && (
             <div className="px-5 sm:px-6">
               {anyFilter ? (
-                <EmptyState message="No conversations match these filters." actionLabel="Clear filters" onAction={clearFilters} />
+                <EmptyState message="No chats match these filters." actionLabel="Clear filters" onAction={clearFilters} />
               ) : (
-                <EmptyState
-                  message="No conversations yet."
-                  detail="Run the benchmark to record model conversations."
-                  actionLabel="Run tests"
-                  onAction={openRunDrawer}
-                />
+                <EmptyState message="No chats yet." actionLabel="Run tests" onAction={openRunDrawer} />
               )}
             </div>
           )}
 
           <div className="px-5 sm:px-6">
             {!trialId && trials && trials.length > 0 && (
-              <StatusLine kind="empty">Select a conversation on the left to read it.</StatusLine>
+              <StatusLine kind="empty">Pick a chat on the left.</StatusLine>
             )}
             {trialId && detail.loading && <StatusLine kind="loading">Loading conversation…</StatusLine>}
             {detail.error && (

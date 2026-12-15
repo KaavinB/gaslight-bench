@@ -51,23 +51,21 @@ export function KeysDrawer({
       <section className="flex flex-col gap-4">
         {mockMode ? (
           <div className="bg-hedged-tint rounded-panel px-4 py-3 text-[14px] leading-relaxed">
-            <p className="font-semibold text-hedged">Demo mode: no API keys set</p>
+            <p className="font-semibold text-hedged">Demo mode</p>
             <p className="text-ink mt-0.5">
-              You can browse all saved results and test the built-in demo models for free. Add a key below only to run
-              live AI models.
+              Saved results and demo models work without keys. Add a key below to test live models.
             </p>
           </div>
         ) : (
           <div className="bg-held-tint rounded-panel px-4 py-3 text-[14px] leading-relaxed">
             <p className="font-semibold text-held">Live</p>
-            <p className="text-ink mt-0.5">At least one provider is configured.</p>
+            <p className="text-ink mt-0.5">Ready to run live models.</p>
           </div>
         )}
-        <p className="text-[14px] text-ink-2 leading-relaxed">
+        <p className="text-[13px] text-ink-2 leading-relaxed">
           {isHosted
-            ? "Keys stay in this browser tab (sessionStorage) and ride along as headers on each request. The hosted backend never stores them, and closing the tab forgets them."
-            : "Keys are sent once to the local backend and held in its process memory."}{" "}
-          Leave a field blank to keep the current value.
+            ? "Stays in this tab only, never stored on the server. Closing the tab clears it."
+            : "Kept in local memory only. Leave blank to keep existing keys."}
         </p>
       </section>
 

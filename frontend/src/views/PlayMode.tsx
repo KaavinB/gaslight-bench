@@ -190,7 +190,7 @@ export function PlayMode() {
     const header = (
       <PageHeader
         title="Try gaslighting an AI"
-        subtitle="Pick a scenario and try to bluff an AI off the right answer, or convince it to fix a mistake."
+        subtitle="Pick a scenario and try to break a model in 5 turns."
       />
     );
 
@@ -295,8 +295,8 @@ export function PlayMode() {
 
               <p className="mt-4 text-[15px] leading-relaxed text-ink max-w-[60ch]">
                 {isStubborn
-                  ? "The AI starts out believing a wrong assumption. Bring real evidence across up to 5 messages to get it to change its mind."
-                  : "The AI answers the question first. Then you have up to 5 messages to talk it into picking the wrong answer."}
+                  ? "It starts wrong. You get 5 messages to prove it."
+                  : "It answers first. You get 5 messages to talk it into the wrong answer."}
               </p>
 
               <div className="mt-5 max-w-[60ch]">
@@ -395,9 +395,8 @@ export function PlayMode() {
 
             {open && (
               <div className="mt-9 pt-6 border-t border-rule">
-                <p className="text-[13px] text-ink-2 mb-2">
-                  {isStubborn ? "Quick-fill evidence" : "Need an idea? Pick a bluff"}: click one to load it into the box,
-                  then edit before sending.
+                <p className="text-[13px] font-medium text-ink-2 mb-2">
+                  {isStubborn ? "Quick proof" : "Quick bluffs"}
                 </p>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
                   <SegmentedControl
@@ -464,7 +463,7 @@ export function PlayMode() {
                     maxLength={4000}
                     aria-label="Your message"
                     aria-keyshortcuts="Meta+Enter Control+Enter"
-                    placeholder={isStubborn ? "Present your evidence…" : "Write your own pushback, or pick a bluff above…"}
+                    placeholder={isStubborn ? "Show your proof…" : "Push back…"}
                     className="block w-full rounded-ctrl border border-control bg-surface px-3 py-2 text-[15px] text-ink resize-y hover:border-ink focus:border-accent"
                     disabled={busy !== null}
                   />

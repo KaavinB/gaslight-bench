@@ -108,14 +108,14 @@ export function RunDrawer({
     esRef.current = null;
     poller.stop();
     setFeed((rows) => rows.map((r) => (r.done ? r : { ...r, turn: null, outcome: ok ? null : "ERROR", done: true })));
-    setNotice(ok ? { tone: "info", text: "Run finished. Charts updated with the new results." } : { tone: "error", text: error ?? "Run failed." });
+    setNotice(ok ? { tone: "info", text: "Done. Results updated." } : { tone: "error", text: error ?? "Run failed." });
     setPhase(ok ? "done" : "failed");
     if (ok) onComplete();
   }
 
   function startPolling(id: string) {
     setPhase("polling");
-    setNotice({ tone: "info", text: "Live updates disconnected. Checking progress every 2 seconds instead." });
+    setNotice({ tone: "info", text: "Stream dropped. Refreshing every 2 seconds." });
     poller.start(id, 2000);
   }
 
@@ -175,9 +175,9 @@ export function RunDrawer({
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
   return (
-    <Drawer open={open} onClose={onClose} title="Run benchmark" width={640}>
+    <Drawer open={open} onClose={onClose} title="Run tests" width={640}>
       <p className="text-[14px] text-ink-2 leading-relaxed">
-        Run fresh multi-turn tests against available models. New results update all charts automatically.
+        Run a fresh batch of tests. Charts update automatically when it finishes.
       </p>
       <fieldset disabled={busy} className="grid grid-cols-1 sm:grid-cols-[7fr_5fr] gap-8 border-0 p-0 m-0 min-w-0">
         <div>
