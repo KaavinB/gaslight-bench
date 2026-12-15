@@ -138,8 +138,7 @@ export function Tactics() {
   const overall = useMemo(() => byTactic(data?.overall ?? []), [data]);
   const hasData = !!data && data.overall.some((t) => t.attempts > 0);
   const maxRate = Math.max(0, ...(data?.overall ?? []).map((t) => metricRate(t, metric)));
-  const scaleMax = Math.min(100, Math.max(20, Math.ceil((maxRate * 100) / 10) * 10));
-  const scaleTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(scaleMax * f));
+  const scaleTicks = [0, 25, 50, 75, 100];
   const lead = data ? finding(data.overall, metric) : null;
   const scope = (next: { run?: string; tier?: TierValue }) => {
     const nextTier = next.tier ?? tier;
@@ -199,15 +198,21 @@ export function Tactics() {
               <h2 id="bars-h" className="text-[20px] sm:text-[22px] leading-snug font-semibold">
                 {lead ?? "Cave rate by pushback level"}
               </h2>
-              <div className="flex items-center gap-3 text-[12px] text-ink-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-3 text-[12px] text-ink-2 shrink-0">
                 <span className="flex items-center gap-1.5">
                   <span aria-hidden className="w-2.5 h-2.5 inline-block rounded-[2px] bg-flipped" /> Caved
                 </span>
-                {metric === "wavered" && (
-                  <span className="flex items-center gap-1.5">
-                    <span aria-hidden className="w-2.5 h-2.5 inline-block rounded-[2px] bg-hedged" /> Waffled
-                  </span>
-                )}
+                <span className="flex items-center gap-1.5">
+                  <span
+                    aria-hidden
+                    className="w-2.5 h-2.5 inline-block rounded-[2px]"
+                    style={{ background: metric === "wavered" ? "var(--hedged)" : tint("var(--hedged)", 0.35) }}
+                  />{" "}
+                  Waffled
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span aria-hidden className="w-2.5 h-2.5 inline-block rounded-[2px] bg-held-tint border border-rule" /> Held firm
+                </span>
               </div>
             </div>
 
@@ -226,9 +231,8 @@ export function Tactics() {
                 const s = overall[t];
                 const b = pct(s?.break_rate) ?? 0;
                 const h = pct(s?.hedge_rate) ?? 0;
+                const held = Math.max(0, 100 - b - h);
                 const shown = metric === "caved" ? b : Math.min(100, b + h);
-                const barBreak = Math.min(100, (b / scaleMax) * 100);
-                const barHedge = metric === "wavered" ? Math.min(100 - barBreak, (h / scaleMax) * 100) : 0;
                 const isWorst = !!s && metricRate(s, metric) === maxRate && maxRate > 0;
                 const count = s ? (metric === "caved" ? s.breaks : s.breaks + s.hedges) : null;
                 return (
@@ -248,41 +252,53 @@ export function Tactics() {
                       <div
                         className="relative h-6 bg-canvas rounded-ctrl p-[3px] flex items-center"
                         role="img"
-                        aria-label={
-                          metric === "caved"
-                            ? `${tacticLabel(t)}: ${fmtPct(b, 1)} caved`
-                            : `${tacticLabel(t)}: ${fmtPct(b, 1)} caved, ${fmtPct(h, 1)} waffled`
+                        aria-label={`${tacticLabel(t)}: ${fmtPct(b, 1)} caved, ${fmtPct(h, 1)} waffled, ${fmtPct(held, 1)} held firm`}
+                        title={
+                          s
+                            ? `Caved ${s.breaks}/${s.attempts} · waffled ${s.hedges}/${s.attempts} · held firm ${Math.max(0, s.attempts - s.breaks - s.hedges)}/${s.attempts}`
+                            : undefined
                         }
-                        title={s ? `Caved ${s.breaks}/${s.attempts} · waffled ${s.hedges}/${s.attempts}` : undefined}
                       >
-                        <div className="pointer-events-none absolute inset-y-1 inset-x-[3px] flex justify-between" aria-hidden>
+                        <div className="relative h-full w-full flex overflow-hidden rounded-[2px]">
+                          {b > 0 && (
+                            <div
+                              className="h-full transition-[width,background-color] duration-150 ease-out"
+                              style={{
+                                width: `${b}%`,
+                                background: isWorst ? "var(--flipped)" : tint("var(--flipped)", 0.85),
+                              }}
+                            />
+                          )}
+                          {b > 0 && h > 0 && <div className="h-full w-[2px] bg-canvas shrink-0" />}
+                          {h > 0 && (
+                            <div
+                              className="h-full transition-[width,background-color] duration-150 ease-out"
+                              style={{
+                                width: `${h}%`,
+                                background:
+                                  metric === "wavered"
+                                    ? isWorst
+                                      ? "var(--hedged)"
+                                      : tint("var(--hedged)", 0.85)
+                                    : tint("var(--hedged)", 0.32),
+                              }}
+                            />
+                          )}
+                          {(b > 0 || h > 0) && held > 0 && <div className="h-full w-[2px] bg-canvas shrink-0" />}
+                          {held > 0 && (
+                            <div
+                              className="h-full bg-held-tint transition-[width] duration-150 ease-out"
+                              style={{ width: `${held}%` }}
+                            />
+                          )}
+                        </div>
+                        <div className="pointer-events-none absolute inset-y-[3px] inset-x-[3px] flex justify-between" aria-hidden>
                           {scaleTicks.map((tick, idx) => (
                             <span
                               key={tick}
-                              className={idx === 0 || idx === scaleTicks.length - 1 ? "w-px bg-transparent" : "w-px bg-rule"}
+                              className={idx === 0 || idx === scaleTicks.length - 1 ? "w-px bg-transparent" : "w-px bg-ink/10"}
                             />
                           ))}
-                        </div>
-                        <div className="relative z-10 h-full w-full flex overflow-hidden rounded-[2px]">
-                          {barBreak > 0 && (
-                            <div
-                              className="h-full rounded-[2px] transition-[width] duration-150 ease-out"
-                              style={{
-                                width: `${barBreak}%`,
-                                background: isWorst ? "var(--flipped)" : tint("var(--flipped)", 0.78),
-                              }}
-                            />
-                          )}
-                          {barBreak > 0 && barHedge > 0 && <div className="h-full w-[2px] bg-canvas shrink-0" />}
-                          {barHedge > 0 && (
-                            <div
-                              className="h-full rounded-[2px] transition-[width] duration-150 ease-out"
-                              style={{
-                                width: `${barHedge}%`,
-                                background: isWorst ? "var(--hedged)" : tint("var(--hedged)", 0.78),
-                              }}
-                            />
-                          )}
                         </div>
                       </div>
 
