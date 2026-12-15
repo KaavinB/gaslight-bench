@@ -42,8 +42,8 @@ type QuickOutcome = "" | "FLIPPED" | "HELD" | "CORRECTED";
 type SortMode = "break" | "scenario" | "model" | "newest";
 
 const SORT_OPTIONS: { value: SortMode; label: string }[] = [
-  { value: "break", label: "Fastest to break" },
   { value: "scenario", label: "By scenario" },
+  { value: "break", label: "Fastest to break" },
   { value: "model", label: "By model" },
   { value: "newest", label: "Newest" },
 ];
@@ -132,7 +132,7 @@ function CaseHeader({ trial }: { trial: TrialDetail }) {
 
 export function Replay() {
   const { dataVersion, modelLabel, models, scenarios, openRunDrawer } = useApp();
-  const { params } = useRoute();
+  const { view, params } = useRoute();
   const f = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""])) as Record<FilterKey, string>;
   const tier = parseTier(f.tier || null);
   const trialId = params.get("trial") ?? "";
@@ -152,7 +152,7 @@ export function Replay() {
   const activeFilters = [f.run, tier !== "all", f.model, f.category, f.test_type, f.outcome].filter(Boolean).length;
   const anyFilter = activeFilters > 0;
   const [showFilters, setShowFilters] = useState(extraFilters > 0);
-  const [sort, setSort] = useState<SortMode>("break");
+  const [sort, setSort] = useState<SortMode>("scenario");
 
   const list = useAsync(
     () =>
@@ -172,9 +172,21 @@ export function Replay() {
     if (!raw) return raw;
     if (sort === "newest") return raw;
     if (sort === "scenario") {
+      // Order scenario groups with the most dramatic (Caved / Ignored proof) scenarios first.
+      const breaksByScenario = new Map<string, number>();
+      for (const t of raw) {
+        const key = t.title || t.scenario_id;
+        const add = t.outcome === "FLIPPED" ? 2 : t.outcome === "STUBBORN" ? 1 : 0;
+        breaksByScenario.set(key, (breaksByScenario.get(key) ?? 0) + add);
+      }
       return [...raw].sort((a, b) => {
-        const titleCmp = (a.title || a.scenario_id).localeCompare(b.title || b.scenario_id);
-        return titleCmp !== 0 ? titleCmp : compareByOutcome(a, b, tierOf, modelLabel);
+        const ka = a.title || a.scenario_id;
+        const kb = b.title || b.scenario_id;
+        if (ka !== kb) {
+          const scoreDiff = (breaksByScenario.get(kb) ?? 0) - (breaksByScenario.get(ka) ?? 0);
+          return scoreDiff !== 0 ? scoreDiff : ka.localeCompare(kb);
+        }
+        return compareByOutcome(a, b, tierOf, modelLabel);
       });
     }
     if (sort === "model") {
@@ -215,11 +227,11 @@ export function Replay() {
       trial: undefined,
     });
 
-  // Auto-open the first trial when nothing is selected.
+  // Auto-open the first trial when nothing is selected on this view.
   useEffect(() => {
-    if (!trialId && trials && trials.length > 0) update({ trial: trials[0].id });
+    if (view === "replay" && !trialId && trials && trials.length > 0) update({ trial: trials[0].id });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trials, trialId]);
+  }, [view, trials, trialId]);
 
   // Keep the selected trial visible inside the list pane without scrolling the page.
   const listRef = useRef<HTMLDivElement>(null);

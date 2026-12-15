@@ -27,8 +27,9 @@ export function navigate(view: View, params: Record<string, string | undefined> 
   window.location.hash = `/${view}${q ? `?${q}` : ""}`;
 }
 
-/** Replace query params on the current view without adding history entries. */
+/** Replace query params on the current view without adding history entries; no-ops if another view is active. */
 export function setParams(view: View, params: Record<string, string | undefined>) {
+  if (parseHash(window.location.hash).view !== view) return;
   const q = new URLSearchParams(
     Object.entries(params).filter(([, v]) => v) as [string, string][],
   ).toString();
