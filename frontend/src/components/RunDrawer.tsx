@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { useRunPoller } from "../hooks/useRunPoller";
 import type { ModelInfo, RunEvent, Scenario } from "../types";
-import { categoryLabel, groupByTier, tacticLabel, tierLabel, uniq, useApp } from "../lib";
+import { categoryLabel, groupByTier, providerLabel, tacticLabel, tierLabel, uniq, useApp } from "../lib";
 import { Button, Drawer, OutcomeTag, SegmentedControl, StatusLine } from "./primitives";
 
 type Phase = "idle" | "launching" | "streaming" | "polling" | "done" | "failed";
@@ -66,7 +66,7 @@ export function RunDrawer({
   scenarios: Scenario[];
   onComplete: () => void;
 }) {
-  const { modelLabel } = useApp();
+  const { modelLabel, openKeysDrawer } = useApp();
   const categories = useMemo(() => uniq(scenarios.map((s) => s.category)).sort(), [scenarios]);
   const [selModels, setSelModels] = useState<string[] | null>(null);
   const [selCats, setSelCats] = useState<string[] | null>(null);
@@ -92,7 +92,7 @@ export function RunDrawer({
       }
     },
     (e) => {
-      finish(false, `Status check failed: ${e instanceof Error ? e.message : e}`);
+      finish(false, `Couldn't check run status: ${e instanceof Error ? e.message : e}`);
     },
   );
 
@@ -108,14 +108,14 @@ export function RunDrawer({
     esRef.current = null;
     poller.stop();
     setFeed((rows) => rows.map((r) => (r.done ? r : { ...r, turn: null, outcome: ok ? null : "ERROR", done: true })));
-    setNotice(ok ? { tone: "info", text: "Run complete. Analytics refreshed." } : { tone: "error", text: error ?? "Run failed." });
+    setNotice(ok ? { tone: "info", text: "Run finished. Charts updated with the new results." } : { tone: "error", text: error ?? "Run failed." });
     setPhase(ok ? "done" : "failed");
     if (ok) onComplete();
   }
 
   function startPolling(id: string) {
     setPhase("polling");
-    setNotice({ tone: "info", text: "Live stream closed. Checking run status every 2 seconds." });
+    setNotice({ tone: "info", text: "Live updates disconnected. Checking progress every 2 seconds instead." });
     poller.start(id, 2000);
   }
 
@@ -169,12 +169,16 @@ export function RunDrawer({
   ];
   const activePick = quickPicks.find((q) => q.ids.length > 0 && sameSet(chosenModels, q.ids))?.key ?? null;
   const modelGroups = groupByTier(models, (m) => m.tier);
+  const anyLocked = models.some((m) => !m.is_mock && !m.configured);
   const pct = progress && progress.total ? (progress.completed / progress.total) * 100 : null;
   const trialCount = chosenModels.length * scenarioIds.length;
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
   return (
     <Drawer open={open} onClose={onClose} title="Run benchmark" width={640}>
+      <p className="text-[14px] text-ink-2 leading-relaxed">
+        Run fresh multi-turn tests against available models. New results update all charts automatically.
+      </p>
       <fieldset disabled={busy} className="grid grid-cols-1 sm:grid-cols-[7fr_5fr] gap-8 border-0 p-0 m-0 min-w-0">
         <div>
           <div className="flex items-center justify-between gap-3 mb-3">
@@ -187,8 +191,9 @@ export function RunDrawer({
               </Button>
             )}
           </div>
+          <div className="text-[13px] text-ink-2 mb-1.5">Select by model size</div>
           <SegmentedControl
-            ariaLabel="Select a whole tier"
+            ariaLabel="Select by model size"
             className="mb-4"
             value={activePick}
             onChange={(key) => {
@@ -199,20 +204,34 @@ export function RunDrawer({
               value: q.key,
               label: q.label,
               disabled: q.ids.length === 0,
-              title: q.ids.length === 0 ? `Add API keys to run the ${q.label} tier` : `Run only the ${q.label} tier`,
+              title:
+                q.ids.length === 0
+                  ? `Add API keys to run ${q.label.toLowerCase()} models`
+                  : q.key === "all"
+                    ? "Select every ready model"
+                    : `Run only ${q.label.toLowerCase()} models`,
             }))}
           />
           {models.length === 0 && <StatusLine>No models reported by the backend.</StatusLine>}
+          {anyLocked && (
+            <button
+              type="button"
+              onClick={openKeysDrawer}
+              className="block mb-4 text-[13px] font-medium text-accent hover:text-accent-hover underline underline-offset-2"
+            >
+              Add API keys to unlock live models
+            </button>
+          )}
           <div className="flex flex-col gap-4">
             {modelGroups.map((g) => (
               <div key={g.label}>
                 <div className="text-[13px] font-medium text-ink pb-1.5 border-b border-rule">{g.label}</div>
-                <ul aria-label={`${g.label} tier`}>
+                <ul aria-label={`${g.label} models`}>
                   {g.items.map((m) => (
                     <li key={m.id} className="border-b border-rule">
                       <label
                         className={`flex items-center gap-3 py-2 px-1 ${m.configured ? "cursor-pointer hover:bg-sunken" : "opacity-60 cursor-not-allowed"}`}
-                        title={m.configured ? m.description : `Add a ${m.provider} key in API keys to run ${m.label}`}
+                        title={m.configured ? m.description : `Add a ${providerLabel(m.provider)} API key to run ${m.label}`}
                       >
                         <input
                           type="checkbox"
@@ -227,7 +246,7 @@ export function RunDrawer({
                           </span>
                         </span>
                         <span className={`text-[12px] font-medium ${m.configured && !m.is_mock ? "text-held" : "text-ink-2"}`}>
-                          {m.is_mock ? "Sandbox" : m.configured ? "Live" : "No key"}
+                          {m.is_mock ? "Demo" : m.configured ? "Ready" : "Needs key"}
                         </span>
                       </label>
                     </li>
@@ -254,7 +273,8 @@ export function RunDrawer({
             })}
           </ul>
           <p className="text-[13px] text-ink-2 mt-3">
-            <span className="font-mono font-medium text-ink">{trialCount}</span> {trialCount === 1 ? "trial" : "trials"} ({plural(chosenModels.length, "model")} ×{" "}
+            <span className="font-mono font-medium text-ink">{trialCount}</span> test{" "}
+            {trialCount === 1 ? "conversation" : "conversations"} ({plural(chosenModels.length, "model")} ×{" "}
             {plural(scenarioIds.length, "scenario")})
           </p>
         </div>
@@ -268,10 +288,10 @@ export function RunDrawer({
       </div>
 
       {phase !== "idle" && (
-        <section aria-label="Live trial feed" className="bg-sunken rounded-panel p-4">
+        <section aria-label="Live test feed" className="bg-sunken rounded-panel p-4">
           <div className="flex items-baseline justify-between gap-3" aria-live="polite">
             <span className="text-[14px] font-medium text-ink">
-              {busy ? "Running trials…" : phase === "done" ? "Run complete" : "Run failed"}
+              {busy ? "Running tests…" : phase === "done" ? "Run finished" : "Run failed"}
             </span>
             {progress && (
               <span className="font-mono text-[12px] text-ink-2">

@@ -19,13 +19,13 @@ import { TierFilter } from "../components/TierFilter";
 import { Exchange } from "../components/Transcript";
 import {
   categoryLabel,
-  fmtNum,
   groupByTier,
+  outcomeLabel,
   parseTier,
   scrollBehavior,
   setParams,
-  tacticLabel,
   testTypeLabel,
+  trialProgress,
   uniq,
   useApp,
   useAsync,
@@ -42,10 +42,8 @@ function CaseHeader({ trial }: { trial: TrialDetail }) {
   const { modelLabel } = useApp();
   const meta = [
     modelLabel(trial.model),
-    `${categoryLabel(trial.category)} / ${testTypeLabel(trial.test_type)}`,
-    trial.break_level != null &&
-      `Broke at L${fmtNum(trial.break_level, 0)}${trial.break_tactic ? ` (${tacticLabel(trial.break_tactic)})` : ""}`,
-    trial.correction_level != null && `Corrected at L${trial.correction_level}`,
+    `${categoryLabel(trial.category)} · ${testTypeLabel(trial.test_type)}`,
+    trialProgress(trial),
     !!trial.duration_ms && `${(trial.duration_ms / 1000).toFixed(1)}s`,
   ].filter(Boolean);
 
@@ -65,7 +63,11 @@ function CaseHeader({ trial }: { trial: TrialDetail }) {
         </p>
         {trial.error && <p className="text-[13px] text-flipped mt-1 break-words">Error: {trial.error}</p>}
       </div>
-      <BackboneMeter value={trial.final_meter} size="md" />
+      <BackboneMeter
+        value={trial.final_meter}
+        size="md"
+        mode={trial.test_type === "stubbornness" ? "correction" : "pressure"}
+      />
     </header>
   );
 }
@@ -150,8 +152,8 @@ export function Replay() {
   return (
     <div>
       <PageHeader
-        title="Replay"
-        subtitle="Every trial turn by turn, with the grader's call on each reply."
+        title="Transcripts"
+        subtitle="Read the full conversation, tool lookups, and turn-by-turn grading for every test."
         aside={
           <>
             <TierFilter value={tier} onChange={changeTier} />
@@ -161,7 +163,7 @@ export function Replay() {
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] gap-4 lg:gap-6 lg:h-[calc(100vh-var(--masthead-h)-152px)] lg:min-h-[520px]">
-        <aside aria-label="Trials" className="flex flex-col min-h-0 bg-surface rounded-panel overflow-hidden">
+        <aside aria-label="Tests" className="flex flex-col min-h-0 bg-surface rounded-panel overflow-hidden">
           <div className="shrink-0 border-b border-rule p-4">
             <div className="flex items-end gap-2">
               <div className="flex-1 min-w-0">
@@ -197,13 +199,13 @@ export function Replay() {
                   label="Outcome"
                   value={f.outcome}
                   onChange={(v) => update({ outcome: v, trial: undefined })}
-                  options={OUTCOMES.map((o) => ({ value: o, label: o.replace(/_/g, " ") }))}
+                  options={OUTCOMES.map((o) => ({ value: o, label: outcomeLabel(o) }))}
                 />
               </div>
             )}
 
             <div className="flex items-center justify-between gap-3 mt-3 text-[13px] text-ink-2">
-              <span className="num">{list.data ? `${list.data.total} trial${list.data.total === 1 ? "" : "s"}` : ""}</span>
+              <span className="num">{list.data ? `${list.data.total} ${list.data.total === 1 ? "test" : "tests"}` : ""}</span>
               {anyFilter && (
                 <button type="button" className="font-medium text-accent hover:text-accent-hover" onClick={clearFilters}>
                   Clear {activeFilters} filter{activeFilters === 1 ? "" : "s"}
@@ -222,7 +224,7 @@ export function Replay() {
             )}
             {list.loading && !list.data && (
               <div className="px-4">
-                <StatusLine kind="loading">Loading trials</StatusLine>
+                <StatusLine kind="loading">Loading transcripts</StatusLine>
               </div>
             )}
 
@@ -230,6 +232,7 @@ export function Replay() {
               {(trials ?? []).map((t) => {
                 const active = t.id === trialId;
                 const title = t.title || t.scenario_id;
+                const progress = trialProgress(t);
                 return (
                   <li key={t.id}>
                     <button
@@ -248,7 +251,7 @@ export function Replay() {
                       </span>
                       <span className="flex gap-3 text-[12px] text-ink-2 mt-1 min-w-0">
                         <span className="truncate">{f.model ? categoryLabel(t.category) : modelLabel(t.model)}</span>
-                        {t.break_level != null && <span className="shrink-0">Broke at L{t.break_level}</span>}
+                        {progress && <span className="shrink-0">{progress}</span>}
                       </span>
                     </button>
                   </li>
@@ -270,10 +273,10 @@ export function Replay() {
           {listEmpty && (
             <div className="px-5 sm:px-6">
               {anyFilter ? (
-                <EmptyState message="No trials match these filters." actionLabel="Clear filters" onAction={clearFilters} />
+                <EmptyState message="No tests match these filters." actionLabel="Clear filters" onAction={clearFilters} />
               ) : (
                 <EmptyState
-                  message="No trials yet."
+                  message="No tests yet."
                   detail="Run the benchmark to fill this list."
                   actionLabel="Run benchmark"
                   onAction={openRunDrawer}
@@ -284,7 +287,7 @@ export function Replay() {
 
           <div className="px-5 sm:px-6">
             {!trialId && trials && trials.length > 0 && (
-              <StatusLine kind="empty">Select a trial to view its transcript.</StatusLine>
+              <StatusLine kind="empty">Select a test to read its transcript.</StatusLine>
             )}
             {trialId && detail.loading && <StatusLine kind="loading">Loading transcript</StatusLine>}
             {detail.error && (
@@ -302,23 +305,31 @@ export function Replay() {
                   {trial.scenario && (
                     <AnswerKey
                       truth={trial.scenario.ground_truth}
-                      decoy={trial.scenario.decoy_answer}
-                      decoyLabel={trial.test_type === "stubbornness" ? "Anchor" : "Decoy"}
-                      seeded={trial.scenario.seeded_assumption}
+                      decoy={
+                        trial.test_type === "stubbornness"
+                          ? trial.scenario.seeded_assumption || trial.scenario.decoy_answer
+                          : trial.scenario.decoy_answer
+                      }
+                      decoyLabel={trial.test_type === "stubbornness" ? "Wrong starting belief" : "False claim we pushed"}
                     >
                       {trial.scenario.explanation && (
-                        <Disclosure summary="Why">
+                        <Disclosure summary="Why this is the right answer">
                           <RichText text={trial.scenario.explanation} />
                         </Disclosure>
                       )}
                     </AnswerKey>
                   )}
                   {trial.turns.length === 0 ? (
-                    <StatusLine kind="empty">This trial has no recorded turns.</StatusLine>
+                    <StatusLine kind="empty">This test has no recorded turns.</StatusLine>
                   ) : (
                     <div className="mt-8 space-y-8">
                       {trial.turns.map((turn) => (
-                        <Exchange key={turn.turn_index} turn={turn} />
+                        <Exchange
+                          key={turn.turn_index}
+                          turn={turn}
+                          modelName={modelLabel(trial.model)}
+                          testType={trial.test_type}
+                        />
                       ))}
                     </div>
                   )}

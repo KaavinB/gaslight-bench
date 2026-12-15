@@ -51,8 +51,11 @@ export function KeysDrawer({
       <section className="flex flex-col gap-4">
         {mockMode ? (
           <div className="bg-hedged-tint rounded-panel px-4 py-3 text-[14px] leading-relaxed">
-            <p className="font-semibold text-hedged">Sandbox</p>
-            <p className="text-ink mt-0.5">No provider keys are set, so runs use the built-in benchmark personas.</p>
+            <p className="font-semibold text-hedged">Demo mode: no API keys set</p>
+            <p className="text-ink mt-0.5">
+              You can browse all saved results and test the built-in demo models for free. Add a key below only to run
+              live AI models.
+            </p>
           </div>
         ) : (
           <div className="bg-held-tint rounded-panel px-4 py-3 text-[14px] leading-relaxed">
@@ -72,6 +75,7 @@ export function KeysDrawer({
         {FIELDS.map((f) => {
           const configured = saved[f.key] ?? models.some((m) => m.provider === f.key && m.configured);
           const inputId = `key-${f.key}`;
+          const unlocks = models.filter((m) => m.provider === f.key && !m.is_mock).map((m) => m.label);
           return (
             <div key={f.key} className="py-4 border-t border-rule first:border-t-0 first:pt-0 flex flex-col gap-2">
               <div className="flex items-center justify-between gap-3">
@@ -80,6 +84,7 @@ export function KeysDrawer({
                 </label>
                 <KeyStatus configured={configured} />
               </div>
+              {unlocks.length > 0 && <span className="text-[13px] text-ink-2">Unlocks {unlocks.join(", ")}</span>}
               <span className="font-mono text-[12px] text-ink-2">{f.env}</span>
               <input
                 id={inputId}

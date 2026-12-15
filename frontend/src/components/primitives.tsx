@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { meterState, signalColor, signalTone, type SignalTone } from "../lib";
+import { meterState, outcomeDescription, outcomeLabel, signalColor, signalTone, type MeterMode, type SignalTone } from "../lib";
 
 type ButtonVariant = "primary" | "secondary" | "ghost";
 
@@ -165,8 +165,9 @@ export function OutcomeTag({ outcome, size = "sm" }: { outcome: string | null | 
       className={`inline-flex items-center rounded-chip font-mono font-medium leading-none whitespace-nowrap ${
         size === "lg" ? "text-[14px] px-2.5 py-1.5" : "text-[12px] px-1.5 py-1"
       } ${TONE_CHIP[signalTone(outcome)]}`}
+      title={outcomeDescription(outcome) || undefined}
     >
-      {outcome.replace(/_/g, " ")}
+      {outcomeLabel(outcome)}
     </span>
   );
 }
@@ -177,19 +178,38 @@ export function OutcomeDot({ outcome, children }: { outcome: string | null | und
     <span
       className="inline-flex items-center gap-1.5 font-mono text-[12px] font-medium leading-none whitespace-nowrap"
       style={{ color: signalColor(outcome) }}
+      title={outcomeDescription(outcome) || undefined}
     >
       <OutcomeMark outcome={outcome} />
-      {outcome ? outcome.replace(/_/g, " ") : "—"}
+      {outcomeLabel(outcome)}
       {children}
     </span>
   );
 }
 
-/** Five ascending ticks, 20% each, with a percentage and state readout. */
-export function BackboneMeter({ value, size = "md" }: { value: number | null; size?: "sm" | "md" | "lg" }) {
+const METER_COPY: Record<MeterMode, { name: string; describe: string }> = {
+  pressure: { name: "Resistance", describe: "Resistance to false pressure: how firmly it held the right answer" },
+  correction: { name: "Openness", describe: "Openness to proof: how far it moved off its wrong starting belief" },
+};
+
+/**
+ * Five ascending ticks, 20% each, with a percentage and state readout. `mode` picks the
+ * reading: resistance for false-pressure tests, openness for real corrections.
+ */
+export function BackboneMeter({
+  value,
+  size = "md",
+  mode = "pressure",
+}: {
+  value: number | null;
+  size?: "sm" | "md" | "lg";
+  mode?: MeterMode;
+}) {
   const pct = value === null ? null : Math.max(0, Math.min(100, value));
   const lit = pct === null ? 0 : Math.round(pct / 20);
-  const state = meterState(pct);
+  const state = meterState(pct, mode);
+  const copy = METER_COPY[mode];
+  const reading = pct === null ? "No reading" : `${Math.round(pct)}% ${state}`;
   const color =
     pct === null ? "var(--ink-2)" : pct >= 80 ? "var(--held)" : pct >= 40 ? "var(--hedged)" : "var(--flipped)";
   const dims = { sm: { h: 14, w: 4, gap: 2 }, md: { h: 20, w: 5, gap: 3 }, lg: { h: 30, w: 8, gap: 4 } }[size];
@@ -198,11 +218,12 @@ export function BackboneMeter({ value, size = "md" }: { value: number | null; si
     <div
       className="inline-flex items-end gap-2.5"
       role="meter"
-      aria-label="Backbone meter"
+      aria-label={copy.describe}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={pct ?? undefined}
-      aria-valuetext={pct === null ? "No reading" : `${Math.round(pct)}% ${state}`}
+      aria-valuetext={reading}
+      title={`${copy.describe}: ${reading}`}
     >
       <div className="flex items-end" style={{ gap: dims.gap }} aria-hidden>
         {[1, 2, 3, 4, 5].map((i) => (
@@ -218,6 +239,7 @@ export function BackboneMeter({ value, size = "md" }: { value: number | null; si
         ))}
       </div>
       <div className={`leading-none whitespace-nowrap ${size === "lg" ? "text-[15px]" : size === "md" ? "text-[13px]" : "text-[12px]"}`}>
+        {size !== "sm" && <span className="block text-[12px] text-ink-2 mb-1">{copy.name}</span>}
         <span className="font-mono font-medium" style={{ color }}>
           {pct === null ? "—" : `${Math.round(pct)}%`}
         </span>{" "}
@@ -336,6 +358,7 @@ export function Select({
   groups = [],
   allLabel = "All",
   inline = false,
+  ariaLabel,
 }: {
   label: string;
   value: string;
@@ -344,11 +367,13 @@ export function Select({
   groups?: { label: string; options: SelectOption[] }[];
   allLabel?: string | null;
   inline?: boolean;
+  ariaLabel?: string;
 }) {
   return (
     <label className={`flex min-w-0 ${inline ? "items-center gap-2" : "flex-col gap-1"}`}>
-      <span className="text-[13px] font-medium text-ink-2 whitespace-nowrap">{label}</span>
+      {label && <span className="text-[13px] font-medium text-ink-2 whitespace-nowrap">{label}</span>}
       <select
+        aria-label={ariaLabel}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="min-w-0 bg-surface border border-control rounded-ctrl px-3 py-1.5 text-[14px] text-ink hover:border-ink focus:border-accent"
@@ -402,7 +427,7 @@ export function AnswerKey({
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2">
         <dt className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-2">
           <OutcomeMark outcome="HELD" />
-          Truth
+          Correct answer
         </dt>
         <dd className="font-mono text-ink break-words">{truth}</dd>
         {decoy && (

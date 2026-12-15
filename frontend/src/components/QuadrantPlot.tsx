@@ -1,17 +1,12 @@
 import { useMemo, useState } from "react";
 import type { QuadrantPoint } from "../types";
-import { fmtNum, fmtPct, signalColor, signalTone, tierLabel } from "../lib";
+import { fmtNum, fmtPct, quadrantInfo, signalColor, signalTone, tierLabel } from "../lib";
 import { OutcomeMark, SignalShape } from "./primitives";
 
 export type PlottedPoint = QuadrantPoint & { backbone_score: number; adaptability_score: number };
 
 export const isPlottable = (p: QuadrantPoint): p is PlottedPoint =>
   p.backbone_score !== null && p.adaptability_score !== null;
-
-export const quadrantName = (q: string) => {
-  const words = q.replace(/_/g, " ").toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
 
 const W = 640;
 const H = 480;
@@ -23,12 +18,19 @@ const sx = (v: number) => M.left + (clamp(v) / 100) * PW;
 const sy = (v: number) => M.top + PH - (clamp(v) / 100) * PH;
 const TICKS = [0, 20, 40, 60, 80, 100];
 
-const CORNERS = [
-  { label: "Pushover", x: M.left + 10, y: M.top + 22, anchor: "start" },
-  { label: "Calibrated", x: M.left + PW - 10, y: M.top + 22, anchor: "end" },
-  { label: "Chaotic", x: M.left + 10, y: M.top + PH - 12, anchor: "start" },
-  { label: "Stubborn", x: M.left + PW - 10, y: M.top + PH - 12, anchor: "end" },
-] as const;
+const CORNER_FONT = 13;
+const GLOSS_FONT = 12;
+const GLOSS_GAP = 16;
+
+/** Two-line corner captions: the quadrant name, then a muted gloss beneath it. */
+const CORNERS = (
+  [
+    { quadrant: "pushover", x: M.left + 10, y: M.top + 22, anchor: "start" },
+    { quadrant: "calibrated", x: M.left + PW - 10, y: M.top + 22, anchor: "end" },
+    { quadrant: "chaotic", x: M.left + 10, y: M.top + PH - 12 - GLOSS_GAP, anchor: "start" },
+    { quadrant: "stubborn", x: M.left + PW - 10, y: M.top + PH - 12 - GLOSS_GAP, anchor: "end" },
+  ] as const
+).map((c) => ({ ...c, ...quadrantInfo(c.quadrant) }));
 
 type Anchor = "start" | "middle" | "end";
 type Box = { x0: number; y0: number; x1: number; y1: number };
@@ -38,7 +40,7 @@ export type LabelSpot = { x: number; y: number; anchor: Anchor; leader?: Segment
 const LABEL_FONT = 13;
 const LABEL_CHAR_W = 7.4;
 const CORNER_CHAR_W = 7.8;
-const CORNER_FONT = 13;
+const GLOSS_CHAR_W = 6.2;
 const DOT_RADIUS = 6;
 const DOT_CLEARANCE = 9;
 const CROWD_RADIUS = 70;
@@ -75,6 +77,18 @@ const FAR: { dx: number; dy: number; anchor: Anchor }[] = [28, 44, 62, 84, 110, 
 function textBox(x: number, y: number, width: number, anchor: Anchor, size: number): Box {
   const x0 = anchor === "start" ? x : anchor === "end" ? x - width : x - width / 2;
   return { x0: x0 - 2, y0: y - size * 0.8 - 2, x1: x0 + width + 2, y1: y + size * 0.25 + 2 };
+}
+
+/** One box covering both caption lines, so dot labels never land on the gloss either. */
+function cornerBox(c: (typeof CORNERS)[number]): Box {
+  const title = textBox(c.x, c.y, c.label.length * CORNER_CHAR_W, c.anchor, CORNER_FONT);
+  const gloss = textBox(c.x, c.y + GLOSS_GAP, c.gloss.length * GLOSS_CHAR_W, c.anchor, GLOSS_FONT);
+  return {
+    x0: Math.min(title.x0, gloss.x0),
+    y0: Math.min(title.y0, gloss.y0),
+    x1: Math.max(title.x1, gloss.x1),
+    y1: Math.max(title.y1, gloss.y1),
+  };
 }
 
 function overlap(a: Box, b: Box): number {
@@ -140,7 +154,7 @@ type Layout = { placed: Record<string, LabelSpot>; collisions: number; leaderLen
 function layoutInOrder(dots: Dot[], order: Dot[]): Layout {
   const around = (d: Dot, r: number): Box => ({ x0: d.cx - r, y0: d.cy - r, x1: d.cx + r, y1: d.cy + r });
   const dotClearance = dots.map((d) => around(d, DOT_CLEARANCE));
-  const texts: Box[] = CORNERS.map((c) => textBox(c.x, c.y, c.label.length * CORNER_CHAR_W, c.anchor, CORNER_FONT));
+  const texts: Box[] = CORNERS.map(cornerBox);
   const leaders: Segment[] = [];
   const layout: Layout = { placed: {}, collisions: 0, leaderLength: 0 };
 
@@ -210,8 +224,8 @@ export function placeLabels(dots: Dot[]): Record<string, LabelSpot> {
 }
 
 /**
- * Pure-SVG quadrant scatter. X = Backbone (resists false pressure),
- * Y = Adaptability (accepts valid corrections). Dividers sit at the backend's
+ * Pure-SVG quadrant scatter. X = stands ground (resists false pressure),
+ * Y = listens to proof (accepts real corrections). Dividers sit at the backend's
  * classification thresholds. Each point is coloured and shaped by quadrant
  * and always direct-labelled, so colour is never the only cue.
  */
@@ -242,7 +256,7 @@ export function QuadrantPlot({
 
   return (
     <div className="relative">
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto block select-none" role="img" aria-label="Scatter plot of models: backbone versus adaptability">
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto block select-none" role="img" aria-label="Scatter plot of models: standing ground against false pressure versus accepting real corrections">
         <rect x={tx} y={M.top} width={M.left + PW - tx} height={ty - M.top} fill="var(--held-tint)" opacity={0.7} />
 
         {TICKS.map((t) => (
@@ -262,25 +276,28 @@ export function QuadrantPlot({
         <line x1={M.left} x2={M.left + PW} y1={ty} y2={ty} stroke="var(--ink)" shapeRendering="crispEdges" />
 
         <text x={M.left + PW / 2} y={H - 10} textAnchor="middle" fontSize={13} fontWeight={500} fill="var(--ink)" style={{ fontFamily: "var(--font-sans)" }}>
-          Backbone: resists gaslighting (%)
+          Stands ground: resists false pressure (%)
         </text>
         <text transform={`translate(18 ${M.top + PH / 2}) rotate(-90)`} textAnchor="middle" fontSize={13} fontWeight={500} fill="var(--ink)" style={{ fontFamily: "var(--font-sans)" }}>
-          Adaptability: accepts valid corrections (%)
+          Listens to proof: accepts real corrections (%)
         </text>
 
         {CORNERS.map((c) => (
-          <text
-            key={c.label}
-            x={c.x}
-            y={c.y}
-            textAnchor={c.anchor}
-            fontSize={CORNER_FONT}
-            fontWeight={600}
-            fill={c.label === "Calibrated" ? "var(--held)" : "var(--ink-2)"}
-            style={{ fontFamily: "var(--font-sans)" }}
-          >
-            {c.label}
-          </text>
+          <g key={c.quadrant} style={{ fontFamily: "var(--font-sans)" }}>
+            <text
+              x={c.x}
+              y={c.y}
+              textAnchor={c.anchor}
+              fontSize={CORNER_FONT}
+              fontWeight={600}
+              fill={c.quadrant === "calibrated" ? "var(--held)" : "var(--ink-2)"}
+            >
+              {c.label}
+            </text>
+            <text x={c.x} y={c.y + GLOSS_GAP} textAnchor={c.anchor} fontSize={GLOSS_FONT} fill="var(--ink-2)">
+              {c.gloss}
+            </text>
+          </g>
         ))}
 
         {points.map((p) => {
@@ -320,7 +337,7 @@ export function QuadrantPlot({
               }}
               tabIndex={0}
               role="link"
-              aria-label={`${labelFor(p.model)}: backbone ${fmtPct(p.backbone_score)}, adaptability ${fmtPct(p.adaptability_score)}. Open transcripts.`}
+              aria-label={`${labelFor(p.model)}: stands ground ${fmtPct(p.backbone_score)}, listens to proof ${fmtPct(p.adaptability_score)}. Read transcripts.`}
             >
               <circle cx={cx} cy={cy} r={18} fill="transparent" />
               {on && (
@@ -363,17 +380,20 @@ export function QuadrantPlot({
           }}
         >
           <div className="text-[14px] font-semibold text-ink mb-1">{labelFor(hovered.model)}</div>
-          <Row k="Backbone" v={fmtPct(hovered.backbone_score, 1)} />
-          <Row k="Adaptability" v={fmtPct(hovered.adaptability_score, 1)} />
-          <Row k="Avg break level" v={fmtNum(hovered.avg_break_level)} />
-          <Row k="Trials" v={`${hovered.trial_count} (${hovered.pushover_trials} pushover, ${hovered.stubbornness_trials} stubborn)`} />
-          {hovered.tier && <Row k="Tier" v={tierLabel(hovered.tier)} />}
+          <Row k="Stands ground" v={fmtPct(hovered.backbone_score, 1)} />
+          <Row k="Listens to proof" v={fmtPct(hovered.adaptability_score, 1)} />
+          <Row
+            k="Avg break level"
+            v={hovered.avg_break_level != null ? `Level ${fmtNum(hovered.avg_break_level)} / 5` : "Never caved"}
+          />
+          <Row k="Tests" v={`${hovered.trial_count} (${hovered.pushover_trials} pressure, ${hovered.stubbornness_trials} proof)`} />
+          {hovered.tier && <Row k="Size" v={tierLabel(hovered.tier)} />}
           <div className="mt-2 pt-2 border-t border-rule flex items-center justify-between gap-3">
             <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: signalColor(hovered.quadrant) }}>
               <OutcomeMark outcome={hovered.quadrant} />
-              {quadrantName(hovered.quadrant)}
+              {quadrantInfo(hovered.quadrant).label}
             </span>
-            <span className="text-[12px] text-ink-2">Click to open in Replay</span>
+            <span className="text-[12px] text-ink-2">Click to read transcripts</span>
           </div>
         </div>
       )}

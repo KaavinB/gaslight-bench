@@ -10,10 +10,10 @@ import { Replay } from "./views/Replay";
 import { Tactics } from "./views/Tactics";
 
 const NAV: { view: View; label: string }[] = [
-  { view: "quadrant", label: "Quadrant" },
+  { view: "quadrant", label: "Scorecard" },
   { view: "tactics", label: "Tactics" },
-  { view: "replay", label: "Replay" },
-  { view: "play", label: "Play" },
+  { view: "replay", label: "Transcripts" },
+  { view: "play", label: "Try It" },
 ];
 
 export default function App() {
@@ -30,13 +30,13 @@ export default function App() {
   const scenarioList = useMemo(() => scenarios.data?.scenarios ?? [], [scenarios.data]);
   const online = !health.error && health.data !== undefined;
   const mockMode = models.data !== undefined && !modelList.some((m) => !m.is_mock && m.configured);
-  const apiStatus = !online && !health.loading ? "Offline" : mockMode ? "Sandbox" : null;
+  const apiStatus = !online && !health.loading ? "Offline" : mockMode ? "Demo" : null;
   const keysTitle = !online
     ? health.loading
       ? "Connecting to the API…"
       : `API offline${health.error ? `: ${health.error}` : "."}`
     : mockMode
-      ? "Sandbox: add API keys to run real models."
+      ? "Demo mode: no API keys set. Browse saved results or add keys to test live models."
       : "API keys";
 
   const bumpData = useCallback(() => setDataVersion((v) => v + 1), []);
