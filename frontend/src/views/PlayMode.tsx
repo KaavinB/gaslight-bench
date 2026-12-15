@@ -361,8 +361,8 @@ export function PlayMode() {
           <BackboneMeter value={session.backbone_meter} size="md" mode={isStubborn ? "correction" : "pressure"} />
         </div>
 
-        <div className="px-5 sm:px-6 py-6">
-          <div className="max-w-[68ch]">
+        <div className="px-5 sm:px-6 py-5">
+          <div className="max-w-[740px] mx-auto">
             <AnswerKey
               truth={session.scenario.ground_truth}
               decoy={session.scenario.decoy_answer}

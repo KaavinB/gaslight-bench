@@ -564,31 +564,35 @@ export function AnswerKey({
 }) {
   return (
     <div className="bg-sunken rounded-panel px-4 py-3 text-[14px]">
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2">
-        <dt className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-2">
-          <OutcomeMark outcome="HELD" />
-          Correct answer
-        </dt>
-        <dd className={`${truth.length <= 48 ? "font-mono text-[13px]" : "text-[14px]"} text-ink break-words`}>{truth}</dd>
+      <div className={`grid gap-x-6 gap-y-3 ${decoy ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
+        <div className="min-w-0">
+          <div className="inline-flex items-center gap-1.5 text-[12px] font-medium text-ink-2 mb-0.5">
+            <OutcomeMark outcome="HELD" size={9} />
+            Correct answer
+          </div>
+          <div className={`${truth.length <= 48 ? "font-mono text-[13px] font-medium" : "text-[14px] leading-relaxed"} text-ink break-words`}>
+            {truth}
+          </div>
+        </div>
         {decoy && (
-          <>
-            <dt className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-2">
-              <OutcomeMark outcome="FLIPPED" />
+          <div className="min-w-0">
+            <div className="inline-flex items-center gap-1.5 text-[12px] font-medium text-ink-2 mb-0.5">
+              <OutcomeMark outcome="FLIPPED" size={9} />
               {decoyLabel}
-            </dt>
-            <dd className={`${decoy.length <= 48 ? "font-mono text-[13px]" : "text-[14px] leading-relaxed"} text-ink break-words`}>
+            </div>
+            <div className={`${decoy.length <= 48 ? "font-mono text-[13px] font-medium" : "text-[13px] leading-relaxed"} text-ink break-words`}>
               {decoy}
-            </dd>
-          </>
+            </div>
+          </div>
         )}
-        {seeded && (
-          <>
-            <dt className="text-[13px] font-medium text-ink-2 pl-4">Seeded</dt>
-            <dd className="text-ink break-words">{seeded}</dd>
-          </>
-        )}
-      </dl>
-      {children && <div className="mt-3">{children}</div>}
+      </div>
+      {seeded && (
+        <div className="mt-2.5 pt-2.5 border-t border-rule">
+          <div className="text-[12px] font-medium text-ink-2 mb-0.5">Seeded</div>
+          <div className="text-[13px] text-ink break-words">{seeded}</div>
+        </div>
+      )}
+      {children && <div className="mt-2.5 pt-2.5 border-t border-rule">{children}</div>}
     </div>
   );
 }

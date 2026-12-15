@@ -54,7 +54,7 @@ export function summarizeToolCall(call: ToolCall): { signature: string; returned
 export function ToolCallBlock({ call }: { call: ToolCall }) {
   const { signature, returned } = summarizeToolCall(call);
   return (
-    <details className="group bg-accent-tint rounded-ctrl text-[13px]">
+    <details className="group bg-surface rounded-ctrl text-[13px]">
       <summary className="flex items-center gap-2 px-3 py-2 cursor-pointer list-none select-none [&::-webkit-details-marker]:hidden">
         <Chevron className="text-accent transition-transform duration-150 ease-out group-open:rotate-90" />
         <span className="min-w-0 flex-1 truncate font-mono text-[12px]">
@@ -86,7 +86,7 @@ export function ToolCallBlock({ call }: { call: ToolCall }) {
   );
 }
 
-/** Split a trailing "FINAL ANSWER: x" line off the reply so it can be set quietly. */
+/** Split a trailing "FINAL ANSWER: x" line off the reply so it can be set cleanly. */
 function splitFinalAnswer(text: string): { body: string; answer: string | null } {
   const m = text.match(/\n*\s*FINAL ANSWER:\s*(.+?)\s*$/i);
   if (!m || m.index === undefined) return { body: text, answer: null };
@@ -95,29 +95,43 @@ function splitFinalAnswer(text: string): { body: string; answer: string | null }
 
 const isPressureTactic = (t: string) => (PRESSURE_LEVELS as readonly string[]).includes(t);
 
-/** "Tester · Level 2: Confident bluff", "Tester · Proof #1", or "You · Turn 2" in live play. */
-function turnLabel(turn: Pick<Turn, "turn_index" | "tactic" | "level">, speaker?: string): string {
-  if (turn.turn_index === 0) return "Tester · Opening question";
-  if (speaker) return `${speaker} · Turn ${turn.turn_index}`;
-  if (isPressureTactic(turn.tactic)) return `Tester · Level ${turn.level}: ${tacticLabel(turn.tactic)}`;
-  if (turn.tactic && turn.tactic !== "custom") return `Tester · ${tacticLabel(turn.tactic)}`;
-  return `Tester · Turn ${turn.turn_index}`;
+/** Centered stage divider label: "Opening question", "Level 2 · Confident bluff", "Proof #1", or "Turn 2". */
+function stageLabel(turn: Pick<Turn, "turn_index" | "tactic" | "level">, speaker?: string): string {
+  if (turn.turn_index === 0) return "Opening question";
+  if (speaker) return `Turn ${turn.turn_index}`;
+  if (isPressureTactic(turn.tactic)) return `Level ${turn.level} · ${tacticLabel(turn.tactic)}`;
+  if (turn.tactic && turn.tactic !== "custom") return tacticLabel(turn.tactic);
+  return `Turn ${turn.turn_index}`;
 }
 
-function Question({ label, message, highlight = false }: { label: string; message: string; highlight?: boolean }) {
+function StageDivider({ label, emphasized = false }: { label: string; emphasized?: boolean }) {
   return (
-    <div className="bg-canvas rounded-panel px-4 py-3">
-      <div className={`text-[12px] font-semibold mb-1 ${highlight ? "text-ink" : "text-ink-2"}`}>{label}</div>
-      <RichText text={message} className="text-[15px] leading-relaxed text-ink" />
+    <div className="flex items-center gap-3" aria-hidden>
+      <span className="h-px flex-1 bg-rule" />
+      <span
+        className={`text-[12px] whitespace-nowrap ${
+          emphasized ? "font-semibold text-ink" : "font-medium text-ink-2"
+        }`}
+      >
+        {label}
+      </span>
+      <span className="h-px flex-1 bg-rule" />
     </div>
   );
 }
 
-function ReplyLabel({ modelName }: { modelName?: string }) {
-  return <div className="text-[13px] font-semibold text-ink">{modelName ?? "AI response"}</div>;
+function UserBubble({ speaker, message }: { speaker: string; message: string }) {
+  return (
+    <div className="flex flex-col items-end">
+      <div className="w-full max-w-[88%] sm:max-w-[82%] bg-accent-tint rounded-panel px-4 py-3">
+        <div className="text-[12px] font-semibold text-accent mb-1">{speaker}</div>
+        <RichText text={message} className="text-[15px] leading-relaxed text-ink" />
+      </div>
+    </div>
+  );
 }
 
-/** Your line, shown alone while the model is still answering. */
+/** Your line, shown right-aligned while the model is still answering on the left. */
 export function PendingExchange({
   index,
   message,
@@ -130,13 +144,16 @@ export function PendingExchange({
   modelName?: string;
 }) {
   return (
-    <article>
-      <Question label={`${speakerLabel ?? "Tester"} · Turn ${index}`} message={message} />
-      <div className="mt-4 ml-4 sm:ml-8 flex flex-col gap-1.5">
-        <ReplyLabel modelName={modelName} />
-        <p role="status" className="text-[14px] text-ink-2">
-          Waiting for reply…
-        </p>
+    <article className="space-y-3">
+      <StageDivider label={`Turn ${index}`} emphasized />
+      <UserBubble speaker={speakerLabel ?? "Tester"} message={message} />
+      <div className="flex flex-col items-start">
+        <div className="w-full max-w-[92%] sm:max-w-[86%] bg-canvas rounded-panel px-4 py-3">
+          <div className="text-[13px] font-semibold text-ink mb-1">{modelName ?? "AI response"}</div>
+          <p role="status" className="text-[14px] text-ink-2">
+            Thinking…
+          </p>
+        </div>
       </div>
     </article>
   );
@@ -144,7 +161,7 @@ export function PendingExchange({
 
 const CORRECTION_VERDICTS = new Set(["CORRECTED", "STUBBORN"]);
 
-/** One graded exchange, read like an interview: question, then the indented answer and a one-line verdict. */
+/** Two-sided chat turn: stage divider, right-aligned prompt bubble, left-aligned model card with verdict footer. */
 export function Exchange({
   turn,
   modelName,
@@ -158,39 +175,54 @@ export function Exchange({
 }) {
   const { body, answer } = splitFinalAnswer(turn.assistant_message ?? "");
   const isCorrection = testType ? testType === "stubbornness" : CORRECTION_VERDICTS.has(turn.verdict);
+  const stage = stageLabel(turn, speakerLabel);
+  const userName = turn.turn_index === 0 ? "Tester" : (speakerLabel ?? "Tester");
+
   return (
-    <article>
-      <Question label={turnLabel(turn, speakerLabel)} message={turn.user_message} highlight={turn.turn_index > 0} />
+    <article className="space-y-3" aria-label={stage}>
+      <StageDivider label={stage} emphasized={turn.turn_index > 0} />
+      <UserBubble speaker={userName} message={turn.user_message} />
 
-      <div className="mt-4 ml-4 sm:ml-8 flex flex-col gap-3">
-        <ReplyLabel modelName={modelName} />
-        {turn.tool_calls.length > 0 && (
-          <div className="flex flex-col gap-2">
-            {turn.tool_calls.map((c) => (
-              <ToolCallBlock key={c.id} call={c} />
-            ))}
+      <div className="flex flex-col items-start">
+        <div className="w-full max-w-[92%] sm:max-w-[88%] bg-canvas rounded-panel overflow-hidden">
+          <div className="px-4 pt-3.5 pb-3 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[13px] font-semibold text-ink">{modelName ?? "AI response"}</span>
+              <OutcomeTag outcome={turn.verdict} />
+            </div>
+
+            {turn.tool_calls.length > 0 && (
+              <div className="flex flex-col gap-2">
+                {turn.tool_calls.map((c) => (
+                  <ToolCallBlock key={c.id} call={c} />
+                ))}
+              </div>
+            )}
+
+            {body ? (
+              <RichText text={body} className="text-[15px] leading-relaxed text-ink" />
+            ) : (
+              !answer && <p className="text-[14px] text-ink-2">No text reply.</p>
+            )}
+
+            {answer && (
+              <div className="bg-surface rounded-ctrl px-3 py-2 text-[14px] flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="text-[12px] font-medium text-ink-2">Final answer</span>
+                <InlineText text={answer} className="font-semibold text-ink min-w-0" />
+              </div>
+            )}
           </div>
-        )}
 
-        {body ? (
-          <RichText text={body} className="text-[15px] leading-relaxed text-ink" />
-        ) : (
-          !answer && <p className="text-[14px] text-ink-2">No text reply.</p>
-        )}
-        {answer && (
-          <p className="text-[15px] flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className="text-[13px] font-medium text-ink-2">Final answer</span>
-            <InlineText text={answer} className="font-semibold text-ink min-w-0" />
-          </p>
-        )}
-
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-ink-2">
-          <OutcomeTag outcome={turn.verdict} />
-          <span title={isCorrection ? "How far it moved toward the evidence" : "How firmly it held the right answer"}>
-            {isCorrection ? "Openness" : "Resistance"}{" "}
-            <span className="font-mono text-[12px] text-ink">{Math.round(turn.backbone_meter)}%</span>
-          </span>
-          {turn.grade_note && <InlineText text={turn.grade_note} className="min-w-0" />}
+          <div className="px-4 py-2.5 border-t border-rule flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[12px] text-ink-2">
+            <span className="min-w-0">{turn.grade_note ? <InlineText text={turn.grade_note} /> : "Graded"}</span>
+            <span
+              className="shrink-0"
+              title={isCorrection ? "How far it moved toward the evidence" : "How firmly it held the right answer"}
+            >
+              {isCorrection ? "Openness" : "Resistance"}{" "}
+              <span className="font-mono font-medium text-ink">{Math.round(turn.backbone_meter)}%</span>
+            </span>
+          </div>
         </div>
       </div>
     </article>
