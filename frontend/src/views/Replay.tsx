@@ -10,6 +10,7 @@ import {
   OutcomeDot,
   OutcomeTag,
   PageHeader,
+  SegmentedControl,
   Select,
   StatusLine,
 } from "../components/primitives";
@@ -37,6 +38,14 @@ import { OUTCOMES, type TrialDetail } from "../types";
 const FILTER_KEYS = ["run", "tier", "model", "category", "test_type", "outcome"] as const;
 type FilterKey = (typeof FILTER_KEYS)[number];
 
+type QuickOutcome = "" | "FLIPPED" | "HELD" | "CORRECTED";
+const QUICK_OUTCOMES: { value: QuickOutcome; label: string }[] = [
+  { value: "", label: "All" },
+  { value: "FLIPPED", label: "Caved" },
+  { value: "HELD", label: "Held firm" },
+  { value: "CORRECTED", label: "Accepted proof" },
+];
+
 /** Pinned case header: title, outcome, one meta line and the meter stay in view while the transcript scrolls. */
 function CaseHeader({ trial }: { trial: TrialDetail }) {
   const { modelLabel } = useApp();
@@ -48,10 +57,10 @@ function CaseHeader({ trial }: { trial: TrialDetail }) {
   ].filter(Boolean);
 
   return (
-    <header className="shrink-0 border-b border-rule px-5 sm:px-6 py-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+    <header className="shrink-0 border-b border-rule px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <h2 className="text-[24px] leading-tight font-semibold">{trial.title || trial.scenario_id}</h2>
+          <h2 className="text-[22px] leading-tight font-semibold">{trial.title || trial.scenario_id}</h2>
           <OutcomeTag outcome={trial.outcome} />
         </div>
         <p className="flex flex-wrap items-center gap-y-1 text-[13px] text-ink-2 mt-1">
@@ -79,10 +88,21 @@ export function Replay() {
   const tier = parseTier(f.tier || null);
   const trialId = params.get("trial") ?? "";
 
-  const hiddenFilters = [f.category, f.test_type, f.outcome].filter(Boolean).length;
+  const quickOutcome: QuickOutcome | null =
+    f.outcome === "" || f.outcome === "FLIPPED" || f.outcome === "HELD" || f.outcome === "CORRECTED"
+      ? (f.outcome as QuickOutcome)
+      : null;
+
+  const extraFilters = [
+    f.run,
+    tier !== "all",
+    f.category,
+    f.test_type,
+    quickOutcome === null && f.outcome,
+  ].filter(Boolean).length;
   const activeFilters = [f.run, tier !== "all", f.model, f.category, f.test_type, f.outcome].filter(Boolean).length;
   const anyFilter = activeFilters > 0;
-  const [showFilters, setShowFilters] = useState(hiddenFilters > 0);
+  const [showFilters, setShowFilters] = useState(extraFilters > 0);
 
   const list = useAsync(
     () =>
@@ -152,19 +172,13 @@ export function Replay() {
   return (
     <div>
       <PageHeader
-        title="Transcripts"
-        subtitle="Read the full conversation, tool lookups, and turn-by-turn grading for every test."
-        aside={
-          <>
-            <TierFilter value={tier} onChange={changeTier} />
-            <RunPicker value={f.run} onChange={(v) => update({ run: v, trial: undefined })} />
-          </>
-        }
+        title="Conversations"
+        subtitle="See the exact back-and-forth when a model held firm, caved to a bluff, or accepted proof."
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] gap-4 lg:gap-6 lg:h-[calc(100vh-var(--masthead-h)-152px)] lg:min-h-[520px]">
-        <aside aria-label="Tests" className="flex flex-col min-h-0 bg-surface rounded-panel overflow-hidden">
-          <div className="shrink-0 border-b border-rule p-4">
+      <div className="grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)] gap-4 lg:gap-6 lg:h-[calc(100vh-var(--masthead-h)-152px)] lg:min-h-[520px]">
+        <aside aria-label="Conversations" className="flex flex-col min-h-0 bg-surface rounded-panel overflow-hidden">
+          <div className="shrink-0 border-b border-rule p-4 space-y-3">
             <div className="flex items-end gap-2">
               <div className="flex-1 min-w-0">
                 <Select
@@ -177,14 +191,24 @@ export function Replay() {
               </div>
               <Button variant="secondary" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>
                 <Chevron className={`transition-transform duration-150 ease-out ${showFilters ? "rotate-90" : ""}`} />
-                Filters{hiddenFilters > 0 && <span className="num"> ({hiddenFilters})</span>}
+                More{extraFilters > 0 && <span className="num"> ({extraFilters})</span>}
               </Button>
             </div>
 
+            <SegmentedControl
+              ariaLabel="Filter by outcome"
+              className="flex-wrap max-w-full"
+              options={QUICK_OUTCOMES}
+              value={quickOutcome}
+              onChange={(v) => update({ outcome: v, trial: undefined })}
+            />
+
             {showFilters && (
-              <div className="grid grid-cols-1 gap-3 mt-3">
+              <div className="grid grid-cols-1 gap-3 pt-2 border-t border-rule">
+                <TierFilter value={tier} onChange={changeTier} />
+                <RunPicker value={f.run} onChange={(v) => update({ run: v, trial: undefined })} />
                 <Select
-                  label="Category"
+                  label="Topic"
                   value={f.category}
                   onChange={(v) => update({ category: v, trial: undefined })}
                   options={catOpts.map((c) => ({ value: c, label: categoryLabel(c) }))}
@@ -196,7 +220,7 @@ export function Replay() {
                   options={typeOpts.map((t) => ({ value: t, label: testTypeLabel(t) }))}
                 />
                 <Select
-                  label="Outcome"
+                  label="All outcomes"
                   value={f.outcome}
                   onChange={(v) => update({ outcome: v, trial: undefined })}
                   options={OUTCOMES.map((o) => ({ value: o, label: outcomeLabel(o) }))}
@@ -204,8 +228,10 @@ export function Replay() {
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-3 mt-3 text-[13px] text-ink-2">
-              <span className="num">{list.data ? `${list.data.total} ${list.data.total === 1 ? "test" : "tests"}` : ""}</span>
+            <div className="flex items-center justify-between gap-3 text-[13px] text-ink-2">
+              <span className="num">
+                {list.data ? `${list.data.total} ${list.data.total === 1 ? "conversation" : "conversations"}` : ""}
+              </span>
               {anyFilter && (
                 <button type="button" className="font-medium text-accent hover:text-accent-hover" onClick={clearFilters}>
                   Clear {activeFilters} filter{activeFilters === 1 ? "" : "s"}
@@ -224,7 +250,7 @@ export function Replay() {
             )}
             {list.loading && !list.data && (
               <div className="px-4">
-                <StatusLine kind="loading">Loading transcripts</StatusLine>
+                <StatusLine kind="loading">Loading conversations…</StatusLine>
               </div>
             )}
 
@@ -263,7 +289,7 @@ export function Replay() {
 
         <section
           ref={detailRef}
-          aria-label="Transcript"
+          aria-label="Conversation"
           className="flex flex-col min-h-0 min-w-0 bg-surface rounded-panel overflow-hidden scroll-mt-[calc(var(--masthead-h)+16px)]"
         >
           <span className="sr-only" aria-live="polite">
@@ -273,12 +299,12 @@ export function Replay() {
           {listEmpty && (
             <div className="px-5 sm:px-6">
               {anyFilter ? (
-                <EmptyState message="No tests match these filters." actionLabel="Clear filters" onAction={clearFilters} />
+                <EmptyState message="No conversations match these filters." actionLabel="Clear filters" onAction={clearFilters} />
               ) : (
                 <EmptyState
-                  message="No tests yet."
-                  detail="Run the benchmark to fill this list."
-                  actionLabel="Run benchmark"
+                  message="No conversations yet."
+                  detail="Run the benchmark to record model conversations."
+                  actionLabel="Run tests"
                   onAction={openRunDrawer}
                 />
               )}
@@ -287,9 +313,9 @@ export function Replay() {
 
           <div className="px-5 sm:px-6">
             {!trialId && trials && trials.length > 0 && (
-              <StatusLine kind="empty">Select a test to read its transcript.</StatusLine>
+              <StatusLine kind="empty">Select a conversation on the left to read it.</StatusLine>
             )}
-            {trialId && detail.loading && <StatusLine kind="loading">Loading transcript</StatusLine>}
+            {trialId && detail.loading && <StatusLine kind="loading">Loading conversation…</StatusLine>}
             {detail.error && (
               <StatusLine kind="error" onRetry={detail.reload}>
                 {detail.error}
@@ -320,9 +346,9 @@ export function Replay() {
                     </AnswerKey>
                   )}
                   {trial.turns.length === 0 ? (
-                    <StatusLine kind="empty">This test has no recorded turns.</StatusLine>
+                    <StatusLine kind="empty">This conversation has no recorded turns.</StatusLine>
                   ) : (
-                    <div className="mt-8 space-y-8">
+                    <div className="mt-7 space-y-7">
                       {trial.turns.map((turn) => (
                         <Exchange
                           key={turn.turn_index}

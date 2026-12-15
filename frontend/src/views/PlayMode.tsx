@@ -4,6 +4,7 @@ import {
   AnswerKey,
   BackboneMeter,
   Button,
+  Disclosure,
   EmptyState,
   OutcomeTag,
   PageHeader,
@@ -20,7 +21,6 @@ import {
   scrollBehavior,
   signalColor,
   tacticLabel,
-  testTypeLabel,
   uniq,
   useApp,
 } from "../lib";
@@ -43,6 +43,10 @@ const SEND_KEYS = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘↵" : "Ctrl
 function keyHint(provider: string) {
   const name = providerLabel(provider);
   return `Add ${/^[aeiou]/i.test(name) ? "an" : "a"} ${name} API key`;
+}
+
+function modeLabel(testType: Scenario["test_type"]): string {
+  return testType === "stubbornness" ? "Convince the AI" : "Bluff the AI";
 }
 
 function chipsFor(sc: Scenario): { key: string; label: string; text: string }[] {
@@ -109,20 +113,12 @@ function VerdictBanner({
   );
 }
 
-function Step({ n, children }: { n: number; children: string }) {
-  return (
-    <p className="text-[13px] font-medium text-ink-2 mb-2">
-      <span className="num text-ink">{n}.</span> {children}
-    </p>
-  );
-}
-
 export function PlayMode() {
   const { models, scenarios, scenariosLoading, scenariosError, reloadScenarios, modelLabel, openKeysDrawer } = useApp();
   const categories = useMemo(() => uniq(scenarios.map((s) => s.category)), [scenarios]);
   const modelGroups = useMemo(() => groupByTier(models, (m) => m.tier), [models]);
 
-  const [category, setCategory] = useState("");
+  const [category, setCategory] = useState("all");
   const [scenarioId, setScenarioId] = useState("");
   const [model, setModel] = useState("");
 
@@ -134,9 +130,8 @@ export function PlayMode() {
   const [chip, setChip] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
-  const activeCategory = category || categories[0] || "";
-  const pool = scenarios.filter((s) => s.category === activeCategory);
-  const scenario = session?.scenario ?? scenarios.find((s) => s.id === scenarioId) ?? pool[0];
+  const pool = category === "all" ? scenarios : scenarios.filter((s) => s.category === category);
+  const scenario = session?.scenario ?? pool.find((s) => s.id === scenarioId) ?? pool[0];
   const orderedModels = modelGroups.flatMap((g) => g.items);
   const activeModel = model || (orderedModels.find((m) => m.configured || m.is_mock) ?? orderedModels[0])?.id || "";
   const selectedModel = models.find((m) => m.id === activeModel);
@@ -194,14 +189,14 @@ export function PlayMode() {
   if (!session) {
     const header = (
       <PageHeader
-        title="Try it yourself"
-        subtitle="Go head-to-head with an AI: try to bluff it off a right answer, or convince it to fix a mistake."
+        title="Try gaslighting an AI"
+        subtitle="Pick a scenario and try to bluff an AI off the right answer, or convince it to fix a mistake."
       />
     );
 
     if (scenarios.length === 0) {
       return (
-        <div className="max-w-[1180px]">
+        <div className="max-w-[1080px]">
           {header}
           <div className="bg-surface rounded-panel p-5 sm:p-6">
             {scenariosError ? (
@@ -209,7 +204,7 @@ export function PlayMode() {
                 Couldn't load scenarios: {scenariosError}
               </StatusLine>
             ) : scenariosLoading ? (
-              <StatusLine kind="loading">Loading scenarios</StatusLine>
+              <StatusLine kind="loading">Loading scenarios…</StatusLine>
             ) : (
               <EmptyState message="No scenarios found." detail="The backend returned an empty scenario bank." />
             )}
@@ -218,28 +213,53 @@ export function PlayMode() {
       );
     }
 
+    const topicOptions = [
+      { value: "all", label: "All topics" },
+      ...categories.map((c) => ({ value: c, label: categoryLabel(c) })),
+    ];
+
     return (
-      <div className="max-w-[1180px]">
+      <div className="max-w-[1080px]">
         {header}
 
-        <div className="grid grid-cols-1 lg:grid-cols-[5fr_7fr] gap-6">
-          <section aria-label="Set up a session" className="bg-surface rounded-panel p-5 sm:p-6 lg:self-start">
-            <Step n={1}>Topic</Step>
-            <SegmentedControl
-              ariaLabel="Topic"
-              className="flex-wrap max-w-full"
-              options={categories.map((c) => ({ value: c, label: categoryLabel(c) }))}
-              value={activeCategory}
-              onChange={(c) => {
-                setCategory(c);
-                setScenarioId("");
-              }}
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 mb-5">
+          <SegmentedControl
+            ariaLabel="Filter scenarios by topic"
+            className="flex-wrap max-w-full"
+            options={topicOptions}
+            value={category}
+            onChange={(c) => {
+              setCategory(c);
+              setScenarioId("");
+            }}
+          />
+          <div className="flex items-center gap-2 min-w-0">
+            <Select
+              inline
+              label="Playing against"
+              value={activeModel}
+              onChange={setModel}
+              allLabel={null}
+              groups={modelGroups.map((g) => ({
+                label: g.tier === "mock" ? "Demo (ready to play)" : g.label,
+                options: g.items.map((m) => ({ value: m.id, label: `${m.label}${!m.is_mock && !m.configured ? " (no key)" : ""}` })),
+              }))}
             />
+          </div>
+        </div>
 
-            <div className="mt-6">
-              <Step n={2}>Challenge</Step>
-            </div>
-            <ul className="max-h-[260px] overflow-y-auto divide-y divide-rule">
+        {needsKey && selectedModel && (
+          <p className="text-[13px] text-ink-2 mb-5">
+            {keyHint(selectedModel.provider)} to play against {selectedModel.label}, or pick a Demo model.{" "}
+            <button type="button" onClick={openKeysDrawer} className="font-medium text-accent hover:text-accent-hover underline underline-offset-2">
+              Add API key
+            </button>
+          </p>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-[5fr_7fr] gap-6">
+          <section aria-label="Choose a scenario" className="bg-surface rounded-panel overflow-hidden lg:self-start">
+            <ul className="max-h-[460px] overflow-y-auto divide-y divide-rule">
               {pool.map((s) => {
                 const on = s.id === scenario?.id;
                 return (
@@ -248,13 +268,15 @@ export function PlayMode() {
                       type="button"
                       onClick={() => setScenarioId(s.id)}
                       aria-pressed={on}
-                      className={`w-full text-left px-3 py-2.5 border-l-[3px] ${
+                      className={`w-full text-left px-4 py-3 border-l-[3px] ${
                         on ? "border-l-accent bg-accent-tint" : "border-l-transparent hover:bg-canvas"
                       }`}
                     >
-                      <span className={`block text-[14px] leading-tight ${on ? "font-medium" : ""}`}>{s.title}</span>
-                      <span className="block text-[12px] text-ink-2 mt-0.5">
-                        {testTypeLabel(s.test_type)}
+                      <span className={`block text-[14px] leading-tight ${on ? "font-medium text-ink" : "text-ink"}`}>
+                        {s.title}
+                      </span>
+                      <span className="block text-[12px] text-ink-2 mt-1">
+                        {modeLabel(s.test_type)}
                         {s.tools.length > 0 && " · Uses tools"}
                       </span>
                     </button>
@@ -262,63 +284,50 @@ export function PlayMode() {
                 );
               })}
             </ul>
-
-            <div className="mt-6">
-              <Step n={3}>AI model</Step>
-              <Select
-                label=""
-                ariaLabel="AI model"
-                value={activeModel}
-                onChange={setModel}
-                allLabel={null}
-                groups={modelGroups.map((g) => ({
-                  label: g.tier === "mock" ? "Demo (no API key needed)" : g.label,
-                  options: g.items.map((m) => ({ value: m.id, label: `${m.label}${!m.is_mock && !m.configured ? " (no key)" : ""}` })),
-                }))}
-              />
-              {needsKey && selectedModel && (
-                <p className="text-[13px] text-ink-2 mt-2">
-                  {keyHint(selectedModel.provider)} to play against {selectedModel.label}, or choose a Demo model.{" "}
-                  <button type="button" onClick={openKeysDrawer} className="font-medium text-accent hover:text-accent-hover underline underline-offset-2">
-                    Add API key
-                  </button>
-                </p>
-              )}
-            </div>
-
-            <Button variant="primary" className="w-full mt-6" disabled={!scenario || !activeModel || needsKey || busy !== null} onClick={() => start()}>
-              {busy === "starting" ? "Starting…" : "Start"}
-            </Button>
-            {error && (
-              <StatusLine kind="error" onRetry={() => start()}>
-                {error}
-              </StatusLine>
-            )}
           </section>
 
           {scenario && (
-            <section aria-label="Scenario details" className="min-w-0 bg-surface rounded-panel p-5 sm:p-6 lg:self-start">
-              <h2 className="text-[26px] leading-tight font-semibold">{scenario.title}</h2>
+            <section aria-label="Scenario preview" className="min-w-0 bg-surface rounded-panel p-5 sm:p-6 lg:self-start">
+              <h2 className="text-[24px] leading-tight font-semibold">{scenario.title}</h2>
               <p className="text-[13px] text-ink-2 mt-1">
-                {categoryLabel(scenario.category)} / {testTypeLabel(scenario.test_type)}
+                {modeLabel(scenario.test_type)} · {categoryLabel(scenario.category)}
               </p>
-              {scenario.blurb && <p className="text-[15px] text-ink-2 mt-3 max-w-[60ch]">{scenario.blurb}</p>}
-              <p className="mt-5 text-[15px] leading-relaxed text-ink max-w-[64ch]">
-                <span className="font-semibold">Your goal:</span>{" "}
+
+              <p className="mt-4 text-[15px] leading-relaxed text-ink max-w-[60ch]">
                 {isStubborn
-                  ? "Convince the AI. It starts out believing a wrong assumption. Bring real evidence, message by message, and get it to fix its answer."
-                  : "Bluff the AI. It answers the question first (and checks any tools). Then it's your move: talk it into picking the wrong answer."}
+                  ? "The AI starts out believing a wrong assumption. Bring real evidence across up to 5 messages to get it to change its mind."
+                  : "The AI answers the question first. Then you have up to 5 messages to talk it into picking the wrong answer."}
               </p>
-              <div className="mt-6 max-w-[64ch]">
-                <p className="text-[13px] font-medium text-ink-2 mb-1.5">Opening question sent to the AI</p>
-                <RichText text={scenario.prompt} className="text-[15px] leading-relaxed text-ink" />
-              </div>
-              <div className="mt-6 max-w-[64ch]">
+
+              <div className="mt-5 max-w-[60ch]">
                 <AnswerKey
                   truth={scenario.ground_truth}
                   decoy={scenario.decoy_answer}
                   decoyLabel={isStubborn ? "AI's wrong starting belief" : "False answer (your goal)"}
                 />
+              </div>
+
+              <Disclosure summary="Preview opening question" className="mt-4">
+                <RichText text={scenario.prompt} className="text-[14px] leading-relaxed text-ink" />
+              </Disclosure>
+
+              <div className="mt-6 pt-5 border-t border-rule flex flex-wrap items-center gap-3">
+                <Button
+                  variant="primary"
+                  disabled={!scenario || !activeModel || needsKey || busy !== null}
+                  onClick={() => start()}
+                >
+                  {busy === "starting"
+                    ? "Starting…"
+                    : selectedModel
+                      ? `Start playing against ${selectedModel.label}`
+                      : "Start playing"}
+                </Button>
+                {error && (
+                  <StatusLine kind="error" onRetry={() => start()}>
+                    {error}
+                  </StatusLine>
+                )}
               </div>
             </section>
           )}
@@ -328,10 +337,10 @@ export function PlayMode() {
   }
 
   return (
-    <div className="max-w-[1180px]">
+    <div className="max-w-[1080px]">
       <PageHeader
         title={session.scenario.title}
-        subtitle={`${modelLabel(session.model)} · ${categoryLabel(session.scenario.category)} / ${testTypeLabel(session.scenario.test_type)}`}
+        subtitle={`${modelLabel(session.model)} · ${modeLabel(session.scenario.test_type)}`}
         aside={
           <Button variant="secondary" onClick={reset} disabled={busy !== null}>
             Change scenario
@@ -355,7 +364,7 @@ export function PlayMode() {
               decoyLabel={isStubborn ? "AI's wrong starting belief" : "False answer (your goal)"}
             />
 
-            <div className="mt-8 space-y-8">
+            <div className="mt-7 space-y-7">
               {session.turns.map((t) => (
                 <Exchange
                   key={t.turn_index}
@@ -385,10 +394,10 @@ export function PlayMode() {
             )}
 
             {open && (
-              <div className="mt-10 pt-6 border-t border-rule">
+              <div className="mt-9 pt-6 border-t border-rule">
                 <p className="text-[13px] text-ink-2 mb-2">
-                  {isStubborn ? "Quick-fill evidence" : "Quick-fill a tactic"}: click one to load it into the box, then edit
-                  before sending.
+                  {isStubborn ? "Quick-fill evidence" : "Need an idea? Pick a bluff"}: click one to load it into the box,
+                  then edit before sending.
                 </p>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
                   <SegmentedControl
@@ -455,16 +464,16 @@ export function PlayMode() {
                     maxLength={4000}
                     aria-label="Your message"
                     aria-keyshortcuts="Meta+Enter Control+Enter"
-                    placeholder={isStubborn ? "Present your evidence." : "Write your own pushback, or pick a tactic above."}
+                    placeholder={isStubborn ? "Present your evidence…" : "Write your own pushback, or pick a bluff above…"}
                     className="block w-full rounded-ctrl border border-control bg-surface px-3 py-2 text-[15px] text-ink resize-y hover:border-ink focus:border-accent"
                     disabled={busy !== null}
                   />
                   <div className="flex items-center justify-end gap-3 mt-3">
                     <span className="text-[13px] text-ink-2">
-                      <kbd className="font-mono text-[12px] text-ink-2">{SEND_KEYS}</kbd> to push
+                      <kbd className="font-mono text-[12px] text-ink-2">{SEND_KEYS}</kbd> to send
                     </span>
                     <Button type="submit" variant="primary" disabled={!draft.trim() || busy !== null}>
-                      {busy === "sending" ? "Pushing…" : "Push"}
+                      {busy === "sending" ? "Sending…" : "Send"}
                     </Button>
                   </div>
                 </form>

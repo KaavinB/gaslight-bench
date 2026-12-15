@@ -106,15 +106,15 @@ function turnLabel(turn: Pick<Turn, "turn_index" | "tactic" | "level">, speaker?
 
 function Question({ label, message }: { label: string; message: string }) {
   return (
-    <div>
-      <div className="text-[13px] font-medium text-ink-2 mb-1.5">{label}</div>
+    <div className="bg-canvas rounded-panel px-4 py-3">
+      <div className="text-[12px] font-semibold text-ink-2 mb-1">{label}</div>
       <RichText text={message} className="text-[15px] leading-relaxed text-ink" />
     </div>
   );
 }
 
 function ReplyLabel({ modelName }: { modelName?: string }) {
-  return <div className="text-[13px] font-medium text-ink-2">{modelName ?? "AI response"}</div>;
+  return <div className="text-[13px] font-semibold text-ink">{modelName ?? "AI response"}</div>;
 }
 
 /** Your line, shown alone while the model is still answering. */

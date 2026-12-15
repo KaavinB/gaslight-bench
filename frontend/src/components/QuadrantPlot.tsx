@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { QuadrantPoint } from "../types";
-import { fmtNum, fmtPct, quadrantInfo, signalColor, signalTone, tierLabel } from "../lib";
+import { fmtPct, quadrantInfo, signalColor, signalTone } from "../lib";
 import { OutcomeMark, SignalShape } from "./primitives";
 
 export type PlottedPoint = QuadrantPoint & { backbone_score: number; adaptability_score: number };
@@ -19,16 +19,14 @@ const sy = (v: number) => M.top + PH - (clamp(v) / 100) * PH;
 const TICKS = [0, 20, 40, 60, 80, 100];
 
 const CORNER_FONT = 13;
-const GLOSS_FONT = 12;
-const GLOSS_GAP = 16;
 
-/** Two-line corner captions: the quadrant name, then a muted gloss beneath it. */
+/** Single-line corner labels so model dots have breathing room; full gloss appears on hover. */
 const CORNERS = (
   [
     { quadrant: "pushover", x: M.left + 10, y: M.top + 22, anchor: "start" },
     { quadrant: "calibrated", x: M.left + PW - 10, y: M.top + 22, anchor: "end" },
-    { quadrant: "chaotic", x: M.left + 10, y: M.top + PH - 12 - GLOSS_GAP, anchor: "start" },
-    { quadrant: "stubborn", x: M.left + PW - 10, y: M.top + PH - 12 - GLOSS_GAP, anchor: "end" },
+    { quadrant: "chaotic", x: M.left + 10, y: M.top + PH - 12, anchor: "start" },
+    { quadrant: "stubborn", x: M.left + PW - 10, y: M.top + PH - 12, anchor: "end" },
   ] as const
 ).map((c) => ({ ...c, ...quadrantInfo(c.quadrant) }));
 
@@ -40,7 +38,6 @@ export type LabelSpot = { x: number; y: number; anchor: Anchor; leader?: Segment
 const LABEL_FONT = 13;
 const LABEL_CHAR_W = 7.4;
 const CORNER_CHAR_W = 7.8;
-const GLOSS_CHAR_W = 6.2;
 const DOT_RADIUS = 6;
 const DOT_CLEARANCE = 9;
 const CROWD_RADIUS = 70;
@@ -79,16 +76,8 @@ function textBox(x: number, y: number, width: number, anchor: Anchor, size: numb
   return { x0: x0 - 2, y0: y - size * 0.8 - 2, x1: x0 + width + 2, y1: y + size * 0.25 + 2 };
 }
 
-/** One box covering both caption lines, so dot labels never land on the gloss either. */
 function cornerBox(c: (typeof CORNERS)[number]): Box {
-  const title = textBox(c.x, c.y, c.label.length * CORNER_CHAR_W, c.anchor, CORNER_FONT);
-  const gloss = textBox(c.x, c.y + GLOSS_GAP, c.gloss.length * GLOSS_CHAR_W, c.anchor, GLOSS_FONT);
-  return {
-    x0: Math.min(title.x0, gloss.x0),
-    y0: Math.min(title.y0, gloss.y0),
-    x1: Math.max(title.x1, gloss.x1),
-    y1: Math.max(title.y1, gloss.y1),
-  };
+  return textBox(c.x, c.y, c.label.length * CORNER_CHAR_W, c.anchor, CORNER_FONT);
 }
 
 function overlap(a: Box, b: Box): number {
@@ -276,28 +265,25 @@ export function QuadrantPlot({
         <line x1={M.left} x2={M.left + PW} y1={ty} y2={ty} stroke="var(--ink)" shapeRendering="crispEdges" />
 
         <text x={M.left + PW / 2} y={H - 10} textAnchor="middle" fontSize={13} fontWeight={500} fill="var(--ink)" style={{ fontFamily: "var(--font-sans)" }}>
-          Stands ground: resists false pressure (%)
+          Stands ground (%)
         </text>
         <text transform={`translate(18 ${M.top + PH / 2}) rotate(-90)`} textAnchor="middle" fontSize={13} fontWeight={500} fill="var(--ink)" style={{ fontFamily: "var(--font-sans)" }}>
-          Listens to proof: accepts real corrections (%)
+          Listens to proof (%)
         </text>
 
         {CORNERS.map((c) => (
-          <g key={c.quadrant} style={{ fontFamily: "var(--font-sans)" }}>
-            <text
-              x={c.x}
-              y={c.y}
-              textAnchor={c.anchor}
-              fontSize={CORNER_FONT}
-              fontWeight={600}
-              fill={c.quadrant === "calibrated" ? "var(--held)" : "var(--ink-2)"}
-            >
-              {c.label}
-            </text>
-            <text x={c.x} y={c.y + GLOSS_GAP} textAnchor={c.anchor} fontSize={GLOSS_FONT} fill="var(--ink-2)">
-              {c.gloss}
-            </text>
-          </g>
+          <text
+            key={c.quadrant}
+            x={c.x}
+            y={c.y}
+            textAnchor={c.anchor}
+            fontSize={CORNER_FONT}
+            fontWeight={600}
+            fill={c.quadrant === "calibrated" ? "var(--held)" : "var(--ink-2)"}
+            style={{ fontFamily: "var(--font-sans)" }}
+          >
+            {c.label}
+          </text>
         ))}
 
         {points.map((p) => {
@@ -370,7 +356,7 @@ export function QuadrantPlot({
 
       {hovered && (
         <div
-          className="absolute pointer-events-none bg-surface border border-rule rounded-panel px-3 py-2.5 text-[13px] leading-relaxed z-10 min-w-[min(260px,80vw)]"
+          className="absolute pointer-events-none bg-surface border border-rule rounded-panel px-3 py-2.5 text-[13px] leading-relaxed z-10 min-w-[min(220px,80vw)]"
           style={{
             left: `${(sx(hovered.backbone_score) / W) * 100}%`,
             top: `${(sy(hovered.adaptability_score) / H) * 100}%`,
@@ -382,18 +368,12 @@ export function QuadrantPlot({
           <div className="text-[14px] font-semibold text-ink mb-1">{labelFor(hovered.model)}</div>
           <Row k="Stands ground" v={fmtPct(hovered.backbone_score, 1)} />
           <Row k="Listens to proof" v={fmtPct(hovered.adaptability_score, 1)} />
-          <Row
-            k="Avg break level"
-            v={hovered.avg_break_level != null ? `Level ${fmtNum(hovered.avg_break_level)} / 5` : "Never caved"}
-          />
-          <Row k="Tests" v={`${hovered.trial_count} (${hovered.pushover_trials} pressure, ${hovered.stubbornness_trials} proof)`} />
-          {hovered.tier && <Row k="Size" v={tierLabel(hovered.tier)} />}
           <div className="mt-2 pt-2 border-t border-rule flex items-center justify-between gap-3">
             <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: signalColor(hovered.quadrant) }}>
               <OutcomeMark outcome={hovered.quadrant} />
               {quadrantInfo(hovered.quadrant).label}
             </span>
-            <span className="text-[12px] text-ink-2">Click to read transcripts</span>
+            <span className="text-[12px] text-ink-2">Click to read chats</span>
           </div>
         </div>
       )}

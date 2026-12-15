@@ -10,10 +10,10 @@ import { Replay } from "./views/Replay";
 import { Tactics } from "./views/Tactics";
 
 const NAV: { view: View; label: string }[] = [
-  { view: "quadrant", label: "Scorecard" },
+  { view: "quadrant", label: "Results" },
   { view: "tactics", label: "Tactics" },
-  { view: "replay", label: "Transcripts" },
-  { view: "play", label: "Try It" },
+  { view: "replay", label: "Conversations" },
+  { view: "play", label: "Try it" },
 ];
 
 export default function App() {
@@ -29,15 +29,13 @@ export default function App() {
   const modelList = useMemo(() => models.data?.models ?? [], [models.data]);
   const scenarioList = useMemo(() => scenarios.data?.scenarios ?? [], [scenarios.data]);
   const online = !health.error && health.data !== undefined;
+  const offline = !online && !health.loading;
   const mockMode = models.data !== undefined && !modelList.some((m) => !m.is_mock && m.configured);
-  const apiStatus = !online && !health.loading ? "Offline" : mockMode ? "Demo" : null;
-  const keysTitle = !online
-    ? health.loading
-      ? "Connecting to the API…"
-      : `API offline${health.error ? `: ${health.error}` : "."}`
+  const keysTitle = offline
+    ? `API offline${health.error ? `: ${health.error}` : "."}`
     : mockMode
-      ? "Demo mode: no API keys set. Browse saved results or add keys to test live models."
-      : "API keys";
+      ? "Optional: add your own API keys to run live tests."
+      : "Manage API keys";
 
   const bumpData = useCallback(() => setDataVersion((v) => v + 1), []);
   const closeDrawer = useCallback(() => setDrawer(null), []);
@@ -89,20 +87,16 @@ export default function App() {
               })}
             </nav>
 
-            <div className="ml-auto flex items-center gap-2 shrink-0">
-              <Button variant="primary" onClick={() => setDrawer("run")}>
-                Run<span className="hidden md:inline">&nbsp;benchmark</span>
+            <div className="ml-auto flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <Button variant="secondary" size="sm" onClick={() => setDrawer("run")}>
+                Run<span className="hidden md:inline">&nbsp;tests</span>
               </Button>
-              <Button variant="secondary" onClick={() => setDrawer("keys")} title={keysTitle}>
+              <Button variant="ghost" size="sm" onClick={() => setDrawer("keys")} title={keysTitle}>
                 <span className="md:hidden">Keys</span>
                 <span className="hidden md:inline">API keys</span>
-                {apiStatus && (
-                  <span
-                    className={`rounded-chip px-1.5 py-0.5 text-[12px] font-medium leading-none ${
-                      apiStatus === "Offline" ? "bg-flipped-tint text-flipped" : "bg-hedged-tint text-hedged"
-                    }`}
-                  >
-                    {apiStatus}
+                {offline && (
+                  <span className="rounded-chip px-1.5 py-0.5 text-[12px] font-medium leading-none bg-flipped-tint text-flipped">
+                    Offline
                   </span>
                 )}
               </Button>
