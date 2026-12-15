@@ -45,9 +45,9 @@ function ScoreBar({ value, threshold }: { value: number | null; threshold: numbe
   const clamped = Math.max(0, Math.min(100, value));
   return (
     <div className="inline-flex items-center justify-end gap-2.5">
-      <div className="hidden sm:block w-24 h-2 bg-sunken rounded-[2px] overflow-hidden" aria-hidden>
+      <div className="hidden sm:flex items-center w-24 h-2.5 bg-canvas rounded-chip p-[2px]" aria-hidden>
         <div
-          className={`h-full rounded-[2px] ${pass ? "bg-held" : "bg-flipped"}`}
+          className={`h-full rounded-[1px] ${pass ? "bg-held" : "bg-flipped"}`}
           style={{ width: `${clamped}%` }}
         />
       </div>

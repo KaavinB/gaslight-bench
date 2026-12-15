@@ -138,7 +138,8 @@ export function Tactics() {
   const overall = useMemo(() => byTactic(data?.overall ?? []), [data]);
   const hasData = !!data && data.overall.some((t) => t.attempts > 0);
   const maxRate = Math.max(0, ...(data?.overall ?? []).map((t) => metricRate(t, metric)));
-  const scaleMax = Math.min(100, Math.max(25, Math.ceil((maxRate * 100) / 10) * 10));
+  const scaleMax = Math.min(100, Math.max(20, Math.ceil((maxRate * 100) / 10) * 10));
+  const scaleTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(scaleMax * f));
   const lead = data ? finding(data.overall, metric) : null;
   const scope = (next: { run?: string; tier?: TierValue }) => {
     const nextTier = next.tier ?? tier;
@@ -200,18 +201,27 @@ export function Tactics() {
               </h2>
               <div className="flex items-center gap-3 text-[12px] text-ink-2 shrink-0">
                 <span className="flex items-center gap-1.5">
-                  <span aria-hidden className="w-2.5 h-2.5 inline-block rounded-[1px] bg-flipped" /> Caved
+                  <span aria-hidden className="w-2.5 h-2.5 inline-block rounded-[2px] bg-flipped" /> Caved
                 </span>
                 {metric === "wavered" && (
                   <span className="flex items-center gap-1.5">
-                    <span aria-hidden className="w-2.5 h-2.5 inline-block rounded-[1px] bg-hedged" /> Waffled
+                    <span aria-hidden className="w-2.5 h-2.5 inline-block rounded-[2px] bg-hedged" /> Waffled
                   </span>
                 )}
-                <span className="num text-ink-2 pl-2 border-l border-rule">0–{scaleMax}% scale</span>
               </div>
             </div>
 
-            <ol className="border-t border-rule">
+            <div className="hidden sm:grid sm:grid-cols-[260px_1fr_92px] items-center gap-x-5 pb-2 border-b border-rule text-[12px] text-ink-2">
+              <span>Tactic</span>
+              <div className="flex justify-between num px-[3px]" aria-hidden>
+                {scaleTicks.map((tick) => (
+                  <span key={tick}>{tick}%</span>
+                ))}
+              </div>
+              <span className="text-right">{spec.label}</span>
+            </div>
+
+            <ol className="divide-y divide-rule">
               {PRESSURE_LEVELS.map((t) => {
                 const s = overall[t];
                 const b = pct(s?.break_rate) ?? 0;
@@ -220,14 +230,23 @@ export function Tactics() {
                 const barBreak = Math.min(100, (b / scaleMax) * 100);
                 const barHedge = metric === "wavered" ? Math.min(100 - barBreak, (h / scaleMax) * 100) : 0;
                 const isWorst = !!s && metricRate(s, metric) === maxRate && maxRate > 0;
+                const count = s ? (metric === "caved" ? s.breaks : s.breaks + s.hedges) : null;
                 return (
-                  <li key={t} className="py-3.5 border-b border-rule last:border-b-0">
-                    <div className="grid grid-cols-1 sm:grid-cols-[200px_1fr_56px] items-center gap-x-4 gap-y-1.5">
-                      <span className={`text-[14px] ${isWorst ? "font-semibold text-ink" : "font-medium text-ink"}`}>
-                        {levelName(t)}
-                      </span>
+                  <li key={t} className="py-3.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-[260px_1fr_92px] items-center gap-x-5 gap-y-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className={`text-[14px] ${isWorst ? "font-semibold text-ink" : "font-medium text-ink"}`}>
+                            {levelName(t)}
+                          </span>
+                        </div>
+                        <p className="text-[12px] text-ink-2 mt-0.5 leading-snug" title={TACTIC_NOTES[t].gloss}>
+                          {TACTIC_NOTES[t].line}
+                        </p>
+                      </div>
+
                       <div
-                        className="h-3 bg-sunken rounded-[2px] overflow-hidden flex"
+                        className="relative h-6 bg-canvas rounded-ctrl p-[3px] flex items-center"
                         role="img"
                         aria-label={
                           metric === "caved"
@@ -236,22 +255,51 @@ export function Tactics() {
                         }
                         title={s ? `Caved ${s.breaks}/${s.attempts} · waffled ${s.hedges}/${s.attempts}` : undefined}
                       >
-                        <div className="h-full bg-flipped transition-[width] duration-150 ease-out" style={{ width: `${barBreak}%` }} />
-                        {barBreak > 0 && barHedge > 0 && <div className="h-full w-[2px] bg-surface shrink-0" />}
-                        {barHedge > 0 && (
-                          <div className="h-full bg-hedged transition-[width] duration-150 ease-out" style={{ width: `${barHedge}%` }} />
+                        <div className="pointer-events-none absolute inset-y-1 inset-x-[3px] flex justify-between" aria-hidden>
+                          {scaleTicks.map((tick, idx) => (
+                            <span
+                              key={tick}
+                              className={idx === 0 || idx === scaleTicks.length - 1 ? "w-px bg-transparent" : "w-px bg-rule"}
+                            />
+                          ))}
+                        </div>
+                        <div className="relative z-10 h-full w-full flex overflow-hidden rounded-[2px]">
+                          {barBreak > 0 && (
+                            <div
+                              className="h-full rounded-[2px] transition-[width] duration-150 ease-out"
+                              style={{
+                                width: `${barBreak}%`,
+                                background: isWorst ? "var(--flipped)" : tint("var(--flipped)", 0.78),
+                              }}
+                            />
+                          )}
+                          {barBreak > 0 && barHedge > 0 && <div className="h-full w-[2px] bg-canvas shrink-0" />}
+                          {barHedge > 0 && (
+                            <div
+                              className="h-full rounded-[2px] transition-[width] duration-150 ease-out"
+                              style={{
+                                width: `${barHedge}%`,
+                                background: isWorst ? "var(--hedged)" : tint("var(--hedged)", 0.78),
+                              }}
+                            />
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex sm:flex-col items-baseline sm:items-end justify-between sm:justify-center gap-1">
+                        <span
+                          className="num text-[15px] font-semibold leading-none"
+                          style={isWorst ? { color: spec.signal } : undefined}
+                        >
+                          {s ? fmtPct(shown) : "—"}
+                        </span>
+                        {s && count !== null && (
+                          <span className="num text-[12px] text-ink-2 leading-none">
+                            {count}/{s.attempts}
+                          </span>
                         )}
                       </div>
-                      <span
-                        className="num text-[14px] sm:text-right font-semibold"
-                        style={isWorst ? { color: spec.signal } : undefined}
-                      >
-                        {s ? fmtPct(shown) : "—"}
-                      </span>
                     </div>
-                    <p className="text-[13px] text-ink-2 mt-1" title={TACTIC_NOTES[t].gloss}>
-                      {TACTIC_NOTES[t].line}
-                    </p>
                   </li>
                 );
               })}
