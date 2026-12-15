@@ -29,7 +29,7 @@ export function Button({
     <button
       {...rest}
       type={type}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-ctrl border font-medium leading-5 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed ${BUTTON_SIZE[size]} ${BUTTON_VARIANT[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-ctrl border font-medium leading-5 whitespace-nowrap enabled:active:translate-y-[1px] disabled:opacity-50 disabled:cursor-not-allowed ${BUTTON_SIZE[size]} ${BUTTON_VARIANT[variant]} ${className}`}
     >
       {children}
     </button>

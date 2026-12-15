@@ -9,6 +9,7 @@ Use these names in tests, bug reports, and code review. Nav labels are plain Eng
 - **Wordmark:** `Gaslight Bench`. Links to `Results`.
 - **Nav tabs:** `Results` (`#/quadrant`), `Tactics` (`#/tactics`), `Conversations` (`#/replay`), `Try it` (`#/play`). The active tab has an ink underline.
 - **Actions (right, secondary/ghost):**
+  - `Guide`: opens the 3-step onboarding walkthrough (auto-opens once on first visit, remembered in `localStorage`) covering what is tested, how to read the 4 profiles, and 3 quick-start paths (Rankings, real Caved chats, Try it).
   - `Run tests`: opens the run drawer to pick models and categories, start a run, and watch tests stream in.
   - `API keys`: opens the keys drawer (Anthropic, OpenAI, Gemini). Shows an `Offline` status tag only when the API is unreachable; demo mode is explained inside the drawers when running live tests.
 

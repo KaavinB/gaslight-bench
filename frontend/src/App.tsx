@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { api } from "./api";
 import { KeysDrawer } from "./components/KeysDrawer";
+import { hasSeenOnboarding, markOnboardingSeen, OnboardingModal } from "./components/OnboardingModal";
 import { Button } from "./components/primitives";
 import { RunDrawer } from "./components/RunDrawer";
 import { AppContext, useAsync, useRoute, type View } from "./lib";
@@ -20,6 +21,7 @@ export default function App() {
   const { view } = useRoute();
   const [dataVersion, setDataVersion] = useState(0);
   const [drawer, setDrawer] = useState<"run" | "keys" | null>(null);
+  const [showGuide, setShowGuide] = useState(() => !hasSeenOnboarding());
   const [keysVersion, setKeysVersion] = useState(0);
 
   const health = useAsync(() => api.health(), [keysVersion]);
@@ -39,6 +41,10 @@ export default function App() {
 
   const bumpData = useCallback(() => setDataVersion((v) => v + 1), []);
   const closeDrawer = useCallback(() => setDrawer(null), []);
+  const closeGuide = useCallback(() => {
+    markOnboardingSeen();
+    setShowGuide(false);
+  }, []);
   const modelLabel = useCallback(
     (id: string) => modelList.find((m) => m.id === id)?.label ?? id,
     [modelList],
@@ -88,6 +94,9 @@ export default function App() {
             </nav>
 
             <div className="ml-auto flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <Button variant="ghost" size="sm" onClick={() => setShowGuide(true)}>
+                Guide
+              </Button>
               <Button variant="secondary" size="sm" onClick={() => setDrawer("run")}>
                 Run<span className="hidden md:inline">&nbsp;tests</span>
               </Button>
@@ -128,6 +137,7 @@ export default function App() {
         </footer>
       </div>
 
+      <OnboardingModal open={showGuide} onClose={closeGuide} />
       <RunDrawer
         open={drawer === "run"}
         onClose={closeDrawer}

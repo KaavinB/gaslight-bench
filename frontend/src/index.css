@@ -101,15 +101,37 @@ input[type="radio"] {
   accent-color: var(--accent);
 }
 
+@layer base {
+  a[href],
+  button:not(:disabled),
+  select:not(:disabled),
+  summary,
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  label:has(input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled)),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="link"] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled {
+    cursor: not-allowed;
+  }
+}
+
 button,
 a,
+summary,
 input,
 select,
 textarea {
   transition:
     background-color 150ms ease-out,
     color 150ms ease-out,
-    border-color 150ms ease-out;
+    border-color 150ms ease-out,
+    transform 100ms ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {

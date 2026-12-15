@@ -138,10 +138,10 @@ export function Leaderboard() {
                               title={trialSummary(p)}
                               onFocus={() => setHover(p.model)}
                               onBlur={() => setHover(null)}
-                              className="inline-flex items-center gap-1 text-ink underline-offset-4 hover:underline focus-visible:underline"
+                              className="group inline-flex items-center gap-1 text-ink underline-offset-4 hover:underline focus-visible:underline"
                             >
                               <span>{modelLabel(p.model)}</span>
-                              <Chevron className="text-ink-2" />
+                              <Chevron className="text-ink-2 transition-transform duration-150 ease-out group-hover:translate-x-0.5" />
                             </a>
                             {tier === "all" && <TierTag tier={p.tier} />}
                           </span>
